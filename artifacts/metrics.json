@@ -1,0 +1,185 @@
+{
+  "best_model": "lgbm_lr",
+  "config": {
+    "WORD_NGRAM_RANGE": [
+      1,
+      2
+    ],
+    "WORD_MAX_FEATURES": 150000,
+    "WORD_MIN_DF": 3,
+    "WORD_MAX_DF": 0.95,
+    "CHAR_NGRAM_RANGE": [
+      3,
+      4
+    ],
+    "CHAR_MAX_FEATURES": 80000,
+    "CHAR_MIN_DF": 15,
+    "CHAR_MAX_DF": 0.85,
+    "SGD_ALPHAS": [
+      3e-07,
+      1e-06,
+      3e-06,
+      1e-05
+    ],
+    "SGD_MAX_ITER": 40,
+    "LR_CS": [
+      1.0,
+      2.0,
+      4.0,
+      8.0
+    ],
+    "LR_SOLVER": "saga",
+    "LR_TOL": 0.001,
+    "LR_MAX_ITER": 100,
+    "N_FOLDS": 5,
+    "LGBM_PARAMS": {
+      "objective": "binary",
+      "metric": "auc",
+      "n_estimators": 3000,
+      "learning_rate": 0.03,
+      "num_leaves": 127,
+      "min_child_samples": 50,
+      "subsample": 0.8,
+      "subsample_freq": 1,
+      "colsample_bytree": 0.8,
+      "reg_alpha": 1.0,
+      "reg_lambda": 5.0,
+      "n_jobs": -1,
+      "random_state": 42,
+      "verbose": -1
+    },
+    "LGBM_EARLY_STOPPING": 100,
+    "CHUNK_SIZE": 25000,
+    "N_WORKERS": 4,
+    "SMOKE_TEST_LIMIT": null,
+    "HF_DATASET_NAME": "iitolstykh/LLMTrace_classification",
+    "ARTIFACTS_DIR": "/kaggle/working/artifacts"
+  },
+  "total_runtime_s": 4804.3,
+  "oof_train": {
+    "sgd_roc_auc": 0.9778464609981559,
+    "lr_roc_auc": 0.978561874554792
+  },
+  "valid": {
+    "sgd": {
+      "roc_auc": 0.978401655095251,
+      "f1_05": 0.9392379789285956,
+      "roc_auc_ru": 0.9785687602633582,
+      "roc_auc_eng": 0.978028303485148,
+      "alpha": 1e-06,
+      "fit_time_s": 13.6
+    },
+    "lr": {
+      "roc_auc": 0.9791051780112474,
+      "f1_05": 0.9403875826063329,
+      "roc_auc_ru": 0.9792579976333077,
+      "roc_auc_eng": 0.9787600574429828,
+      "C": 4.0,
+      "fit_time_s": 268.47
+    },
+    "lgbm_stylo": {
+      "roc_auc": 0.9605610167427754,
+      "f1_05": 0.9096939167884335,
+      "roc_auc_ru": 0.965595780950216,
+      "roc_auc_eng": 0.9528287414142143,
+      "fit_time_s": 167.47
+    },
+    "lgbm_sgd": {
+      "roc_auc": 0.9887640759691938,
+      "f1_05": 0.9578307421247265,
+      "roc_auc_ru": 0.9907883191715344,
+      "roc_auc_eng": 0.9854899312346828,
+      "fit_time_s": 101.01
+    },
+    "lgbm_lr": {
+      "roc_auc": 0.989045572677541,
+      "f1_05": 0.9579082127477985,
+      "roc_auc_ru": 0.9909722617571418,
+      "roc_auc_eng": 0.9859025701631746,
+      "fit_time_s": 96.2
+    },
+    "lgbm_both": {
+      "roc_auc": 0.988937693164997,
+      "f1_05": 0.9581078722290103,
+      "roc_auc_ru": 0.9909075387216352,
+      "roc_auc_eng": 0.985754071851886,
+      "fit_time_s": 103.75
+    }
+  },
+  "test": {
+    "sgd": {
+      "roc_auc": 0.9778278371249115,
+      "f1_05": 0.9386523509811181,
+      "roc_auc_ru": 0.9779700468765822,
+      "roc_auc_eng": 0.977514662538644
+    },
+    "lr": {
+      "roc_auc": 0.9784801190181538,
+      "f1_05": 0.9397922977867949,
+      "roc_auc_ru": 0.9785289496142731,
+      "roc_auc_eng": 0.9782814405931783
+    },
+    "lgbm_stylo": {
+      "roc_auc": 0.9594337899782306,
+      "f1_05": 0.9084156372940109,
+      "roc_auc_ru": 0.9648824925216132,
+      "roc_auc_eng": 0.9509654617840633
+    },
+    "lgbm_sgd": {
+      "roc_auc": 0.9881610933894459,
+      "f1_05": 0.9561420549681311,
+      "roc_auc_ru": 0.9903212643949818,
+      "roc_auc_eng": 0.9846639699536405
+    },
+    "lgbm_lr": {
+      "roc_auc": 0.9883571032269951,
+      "f1_05": 0.9564613246873552,
+      "roc_auc_ru": 0.9903901553340863,
+      "roc_auc_eng": 0.9850719244423166,
+      "per_domain": {
+        "article": {
+          "n": 15726,
+          "roc_auc": 0.9908274504255358
+        },
+        "factual": {
+          "n": 8250,
+          "roc_auc": 0.9737100802634244
+        },
+        "news": {
+          "n": 11492,
+          "roc_auc": 0.9858316667462989
+        },
+        "paper_abstract": {
+          "n": 4556,
+          "roc_auc": 0.9938500803003275
+        },
+        "poetry": {
+          "n": 10093,
+          "roc_auc": 0.9899414820816491
+        },
+        "question": {
+          "n": 12485,
+          "roc_auc": 0.9913818569465316
+        },
+        "review": {
+          "n": 10610,
+          "roc_auc": 0.9897730484836085
+        },
+        "short_form": {
+          "n": 6847,
+          "roc_auc": 0.9761020807540236
+        },
+        "story": {
+          "n": 10891,
+          "roc_auc": 0.9923898060346577
+        }
+      }
+    },
+    "lgbm_both": {
+      "roc_auc": 0.9883429765868357,
+      "f1_05": 0.9567126434652117,
+      "roc_auc_ru": 0.9903817743937692,
+      "roc_auc_eng": 0.9850381368965173
+    }
+  }
+}

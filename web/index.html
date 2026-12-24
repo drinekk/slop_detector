@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SLOP.DETECT — Детектор ИИ-текста (RU / EN)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("slop_detect_theme");
+        var theme = saved || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.dataset.theme = theme;
+      } catch (e) {
+        document.documentElement.dataset.theme = "light";
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <!-- Fixed Top Bar (56px) -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <a href="#detector" class="brand" data-page-link="detector">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-name">SLOP.DETECT</span>
+      </a>
+      <span class="brand-divider" aria-hidden="true"></span>
+      <span class="status-pill mono" id="statusPill">
+        <span class="status-dot"></span>
+        <span id="statusText">ЗАГРУЗКА…</span>
+      </span>
+    </div>
+
+    <div class="topbar-right">
+      <nav class="tabs" role="tablist" aria-label="Страницы приложения">
+        <button type="button" role="tab" class="tab-btn active" id="tab-detector" data-page="detector" aria-selected="true">
+          <span class="tab-idx mono">01</span>
+          <span>Детектор</span>
+        </button>
+        <button type="button" role="tab" class="tab-btn" id="tab-analytics" data-page="analytics" aria-selected="false">
+          <span class="tab-idx mono">02</span>
+          <span>Аналитика и признаки</span>
+        </button>
+      </nav>
+      <button type="button" class="theme-toggle mono" id="themeToggle" aria-label="Переключить тему" title="Переключить тему">
+        <span class="theme-icon" id="themeIcon" aria-hidden="true">◐</span>
+        <span class="theme-label" id="themeLabel">ТЁМНАЯ</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- PAGE 1: FULL-VIEWPORT DETECTOR -->
+  <main class="page page-detector active" id="page-detector" role="tabpanel" aria-labelledby="tab-detector">
+    <div class="detector-shell">
+      <div class="detector-head">
+        <div class="detector-head-copy">
+          <div class="eyebrow mono">01 / ИНТЕРАКТИВНАЯ ПРОВЕРКА · RU / EN</div>
+          <h1 class="detector-title">Детектор ИИ-текста</h1>
+        </div>
+
+        <div class="kpi-strip">
+          <div class="kpi-card">
+            <div class="kpi-label mono">TEST ROC-AUC</div>
+            <div class="kpi-value mono" id="kpiOverall">0.9884</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label mono">RUSSIAN</div>
+            <div class="kpi-value mono" id="kpiRu">0.9904</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label mono">ENGLISH</div>
+            <div class="kpi-value mono" id="kpiEng">0.9851</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="detector-workspace">
+        <!-- Input Panel -->
+        <div class="panel input-panel">
+          <div class="panel-header">
+            <span class="panel-title mono">ВХОДНОЙ ТЕКСТ</span>
+            <div class="presets">
+              <span class="presets-label mono">ПРИМЕРЫ:</span>
+              <button type="button" class="preset-btn mono" data-preset="ru_ai">RU · ИИ</button>
+              <button type="button" class="preset-btn mono" data-preset="ru_human">RU · Человек</button>
+              <button type="button" class="preset-btn mono" data-preset="en_ai">EN · ИИ</button>
+              <button type="button" class="preset-btn mono" data-preset="en_human">EN · Человек</button>
+            </div>
+          </div>
+
+          <textarea
+            id="textInput"
+            class="text-input"
+            maxlength="30000"
+            placeholder="Вставьте русский или английский текст для проверки (макс. 30 000 символов)… (Ctrl+Enter — отправить)"
+            spellcheck="false"
+          ></textarea>
+
+          <div class="error-banner" id="errorBanner" hidden></div>
+
+          <div class="panel-footer">
+            <div class="input-counts mono" id="inputCounts">0 слов · 0 / 30 000 симв.</div>
+            <div class="actions">
+              <button type="button" class="btn btn-ghost mono" id="clearBtn">ОЧИСТИТЬ</button>
+              <button type="button" class="btn btn-primary mono" id="analyzeBtn">ПРОВЕРИТЬ ТЕКСТ</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Verdict Specimen Panel -->
+        <div class="panel result-panel">
+          <div class="panel-header">
+            <span class="panel-title mono">ВЕРДИКТ МОДЕЛИ</span>
+            <span class="badge mono badge-idle" id="verdictBadge">ОЖИДАНИЕ</span>
+          </div>
+
+          <div class="verdict-body">
+            <div class="verdict-main">
+              <div class="verdict-percent mono" id="verdictPercent">—</div>
+              <div class="verdict-caption" id="verdictCaption">
+                Вставьте текст слева и нажмите «Проверить текст»
+              </div>
+            </div>
+
+            <div class="meter-wrap">
+              <div class="meter-labels mono">
+                <span>HUMAN · 0%</span>
+                <span>ПОРОГ 50%</span>
+                <span>AI · 100%</span>
+              </div>
+              <div class="meter-track">
+                <div class="meter-threshold"></div>
+                <div class="meter-fill" id="meterFill" style="width: 0%;"></div>
+              </div>
+            </div>
+
+            <div class="subscores">
+              <div class="subscore-cell">
+                <div class="subscore-label mono">ВЕРОЯТНОСТЬ HUMAN</div>
+                <div class="subscore-val mono" id="scoreHuman">—</div>
+              </div>
+              <div class="subscore-cell">
+                <div class="subscore-label mono">ЯЗЫК ТЕКСТА</div>
+                <div class="subscore-val mono" id="scoreLang">—</div>
+              </div>
+              <div class="subscore-cell">
+                <div class="subscore-label mono">ВРЕМЯ ОТВЕТА</div>
+                <div class="subscore-val mono" id="scoreTime">—</div>
+              </div>
+            </div>
+
+            <div class="telemetry-wrap">
+              <div class="telemetry-header mono">СТИЛОМЕТРИЧЕСКАЯ ТЕЛЕМЕТРИЯ</div>
+              <div class="telemetry-grid">
+                <div class="tel-cell">
+                  <span class="tel-label mono">СЛОВА / ПРЕДЛ.</span>
+                  <span class="tel-value mono" id="telWordsSents">—</span>
+                </div>
+                <div class="tel-cell">
+                  <span class="tel-label mono">СР. ДЛИНА ПРЕДЛ.</span>
+                  <span class="tel-value mono" id="telAvgSent">—</span>
+                </div>
+                <div class="tel-cell">
+                  <span class="tel-label mono">BURSTINESS (CV)</span>
+                  <span class="tel-value mono" id="telBurst">—</span>
+                </div>
+                <div class="tel-cell">
+                  <span class="tel-label mono">ЛЕКС. РАЗНООБР. (TTR)</span>
+                  <span class="tel-value mono" id="telTtr">—</span>
+                </div>
+                <div class="tel-cell">
+                  <span class="tel-label mono">ЭНТРОПИЯ СИМВ.</span>
+                  <span class="tel-value mono" id="telEntropy">—</span>
+                </div>
+                <div class="tel-cell">
+                  <span class="tel-label mono">ТИРЕ (—) / ЗАПЯТЫЕ</span>
+                  <span class="tel-value mono" id="telPunct">—</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-footer result-footer">
+            <span class="mono muted" id="footerModelHint">МОДЕЛЬ: TF-IDF + LR → LIGHTGBM</span>
+            <button type="button" class="link-btn mono" data-page-link="analytics">
+              СМОТРЕТЬ ТОП-20 ПРИЗНАКОВ →
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- PAGE 2: ANALYTICS, TOP-20 FEATURES, VISUALS & SPEC -->
+  <main class="page page-analytics" id="page-analytics" role="tabpanel" aria-labelledby="tab-analytics" hidden>
+    <div class="analytics-layout">
+      <!-- Sticky Left Sub-Navigation -->
+      <aside class="subnav-rail">
+        <div class="subnav-title mono">НАВИГАЦИЯ</div>
+        <nav class="subnav" aria-label="Разделы аналитики">
+          <a href="#sec-models" class="subnav-link active" data-subsec="sec-models">
+            <span class="mono">01</span> Сравнение моделей
+          </a>
+          <a href="#sec-domains" class="subnav-link" data-subsec="sec-domains">
+            <span class="mono">02</span> Домены и языки
+          </a>
+          <a href="#sec-features" class="subnav-link" data-subsec="sec-features">
+            <span class="mono">03</span> Топ-20 признаков
+          </a>
+          <a href="#sec-visuals" class="subnav-link" data-subsec="sec-visuals">
+            <span class="mono">04</span> Графики
+          </a>
+          <a href="#sec-spec" class="subnav-link" data-subsec="sec-spec">
+            <span class="mono">05</span> Спецификация и API
+          </a>
+        </nav>
+
+        <div class="subnav-footer">
+          <button type="button" class="btn btn-ghost mono full-btn" data-page-link="detector">
+            ← К ДЕТЕКТОРУ
+          </button>
+        </div>
+      </aside>
+
+      <!-- Analytics Content -->
+      <div class="analytics-content">
+        <!-- 01: Models -->
+        <section id="sec-models" class="section">
+          <div class="eyebrow mono">01 / БЕНЧМАРК МОДЕЛЕЙ</div>
+          <h2 class="section-title">Сравнение на valid и test</h2>
+          <p class="section-lead">
+            Полная матрица экспериментов на <code>LLMTrace_classification</code> (589 086 текстов):
+            линейные модели на двуязычном TF-IDF (230 000 признаков), чистая стилометрия и стекинг с LightGBM.
+          </p>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th class="mono">МОДЕЛЬ</th>
+                  <th class="mono num">VALID AUC</th>
+                  <th class="mono num">TEST AUC</th>
+                  <th class="mono num">TEST RU</th>
+                  <th class="mono num">TEST ENG</th>
+                  <th class="mono num">TEST F1@0.5</th>
+                  <th class="mono num">ВРЕМЯ FIT</th>
+                </tr>
+              </thead>
+              <tbody id="modelsTableBody">
+                <tr><td colspan="7" class="mono muted">Загрузка метрик…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 02: Domains & Languages -->
+        <section id="sec-domains" class="section">
+          <div class="eyebrow mono">02 / ОБОБЩАЮЩАЯ СПОСОБНОСТЬ</div>
+          <h2 class="section-title">Домены и языковые срезы</h2>
+          <p class="section-lead">
+            Качество победившей модели (<code>lgbm_lr</code>) на тестовом сплите по каждому из 9 доменов
+            и двум языкам. Во всех категориях ROC-AUC превышает <code>0.973</code>.
+          </p>
+
+          <div class="swatch-row">
+            <div class="swatch-card swatch-dark">
+              <div class="swatch-top mono">LANG · RU</div>
+              <div class="swatch-val mono" id="langRuAuc">0.9904</div>
+              <div class="swatch-meta mono">52 521 TEST SAMPLES</div>
+            </div>
+            <div class="swatch-card swatch-light">
+              <div class="swatch-top mono">LANG · ENG</div>
+              <div class="swatch-val mono" id="langEngAuc">0.9851</div>
+              <div class="swatch-meta mono">38 429 TEST SAMPLES</div>
+            </div>
+            <div class="swatch-card swatch-accent">
+              <div class="swatch-top mono">SYNERGY GAIN</div>
+              <div class="swatch-val mono" id="synergyGain">+0.0099</div>
+              <div class="swatch-meta mono">LGBM_LR VS LR ONLY</div>
+            </div>
+          </div>
+
+          <div class="domain-panel">
+            <div class="domain-panel-header mono">
+              <span>ДОМЕН (TEST SPLIT)</span>
+              <span>ROC-AUC</span>
+            </div>
+            <div id="domainBars" class="domain-bars">
+              <div class="mono muted" style="padding: 16px 20px;">Загрузка данных по доменам…</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 03: Top-20 Features -->
+        <section id="sec-features" class="section">
+          <div class="eyebrow mono">03 / ИНТЕРПРЕТИРУЕМОСТЬ МОДЕЛИ</div>
+          <h2 class="section-title">Топ-20 признаков (LightGBM Total Gain)</h2>
+          <p class="section-lead">
+            Точный рейтинг признаков из обученного бустера <code>lgbm_best.joblib</code> по суммарному
+            выигрышу качества (<code>gain</code>) с объяснением, что измеряет каждый признак и как он помогает
+            отличать текст ИИ от текста человека.
+          </p>
+
+          <div class="features-wrap">
+            <div class="features-head mono">
+              <span>#</span>
+              <span>ПРИЗНАК И ОПИСАНИЕ</span>
+              <span class="num">TOTAL GAIN</span>
+              <span class="num">ДОЛЯ</span>
+            </div>
+            <div id="topFeaturesList" class="features-list">
+              <div class="mono muted" style="padding: 20px;">Загрузка рейтинга признаков…</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 04: Visuals -->
+        <section id="sec-visuals" class="section">
+          <div class="eyebrow mono">04 / ВИЗУАЛЬНЫЙ ОТЧЁТ</div>
+          <h2 class="section-title">ROC-кривые и график важности</h2>
+          <p class="section-lead">
+            Артефакты обучения с Kaggle. Нажмите на любой график, чтобы открыть его в полном размере.
+          </p>
+
+          <div class="visuals-grid">
+            <figure class="figure-card">
+              <div class="figure-meta mono">FIG. 01 · ROC_CURVES.PNG</div>
+              <img
+                src="/artifacts/roc_curves.png"
+                alt="ROC Curves comparison"
+                class="zoomable"
+                data-caption="FIG. 01 — Сравнение ROC-кривых на test и срез RU vs ENG"
+              >
+              <figcaption>
+                Слева — сравнение всех семейств моделей на <code>test</code>; справа — кривые победителя
+                <code>lgbm_lr</code> для Overall, RU и ENG.
+              </figcaption>
+            </figure>
+
+            <figure class="figure-card">
+              <div class="figure-meta mono">FIG. 02 · FEATURE_IMPORTANCE.PNG</div>
+              <img
+                src="/artifacts/feature_importance.png"
+                alt="Top-20 LightGBM feature importances"
+                class="zoomable"
+                data-caption="FIG. 02 — Top-20 признаков LightGBM (Total Gain)"
+              >
+              <figcaption>
+                Вклад <code>lr_logit</code> доминирует, а стилометрия (регистр, пунктуация, абзацы,
+                <code>cv_sent_len</code>, энтропия) калибрует решение нелинейно.
+              </figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <!-- 05: Specification & API -->
+        <section id="sec-spec" class="section">
+          <div class="eyebrow mono">05 / СПЕЦИФИКАЦИЯ СИСТЕМЫ</div>
+          <h2 class="section-title">Пайплайн, данные и API</h2>
+
+          <div class="spec-grid">
+            <div class="spec-card">
+              <div class="spec-key mono">ДАТАСЕТ</div>
+              <div class="spec-val">
+                <strong>iitolstykh/LLMTrace_classification</strong> — 589 086 текстов
+                (<code>train</code>: 411 440, <code>valid</code>: 86 696, <code>test</code>: 90 950),
+                2 языка (RU, EN), 9 доменов, 38 современных LLM и тексты людей.
+              </div>
+            </div>
+
+            <div class="spec-card">
+              <div class="spec-key mono">ВАЛИДАЦИЯ БЕЗ УТЕЧЕК</div>
+              <div class="spec-val">
+                <code>StratifiedGroupKFold(n_splits=5)</code> с группировкой по <code>topic_id</code>.
+                Человеческий оригинал и все сгенерированные из него ИИ-тексты всегда попадают в один фолд.
+              </div>
+            </div>
+
+            <div class="spec-card">
+              <div class="spec-key mono">ВЕКТОРИЗАЦИЯ (TF-IDF)</div>
+              <div class="spec-val">
+                <code>word (1,2)</code> — 150 000 признаков (<code>min_df=3</code>, <code>max_df=0.95</code>)<br>
+                <code>char_wb (3,4)</code> — 80 000 признаков (<code>min_df=15</code>, <code>max_df=0.85</code>)<br>
+                <code>sublinear_tf=True</code>, <code>dtype=float32</code>.
+              </div>
+            </div>
+
+            <div class="spec-card">
+              <div class="spec-key mono">СТЕКИНГ МОДЕЛЕЙ</div>
+              <div class="spec-val">
+                Линейный слой: <code>LogisticRegression(solver="saga", C=4.0)</code><br>
+                Мета-модель: <code>LightGBM</code> на 40 стилометрических признаках + OOF <code>lr_logit</code>.
+              </div>
+            </div>
+          </div>
+
+          <div class="api-box">
+            <div class="api-box-header mono">
+              <span>HTTP API · POST /api/predict</span>
+              <button type="button" class="btn-copy mono" id="copyCurlBtn">КОПИРОВАТЬ CURL</button>
+            </div>
+            <pre class="code-block mono" id="curlSnippet">curl -X POST http://127.0.0.1:8000/api/predict \
+  -H "Content-Type: application/json" \
+  -d '{"text": "В современном мире искусственный интеллект играет ключевую роль."}'</pre>
+          </div>
+
+          <footer class="site-footer mono">
+            <span>SLOP.DETECT · CLASSIC ML PIPELINE</span>
+            <span id="footerRuntime">RUNTIME: —</span>
+          </footer>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- Lightbox Modal -->
+  <div class="lightbox" id="lightbox" hidden>
+    <div class="lightbox-backdrop" id="lightboxClose"></div>
+    <div class="lightbox-content">
+      <div class="lightbox-header">
+        <span class="mono" id="lightboxCaption"></span>
+        <button type="button" class="btn btn-ghost mono" id="lightboxCloseBtn">ЗАКРЫТЬ [ESC]</button>
+      </div>
+      <img id="lightboxImg" src="" alt="">
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
