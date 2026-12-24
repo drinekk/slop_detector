@@ -1,0 +1,40 @@
+{
+  "observer": "Qwen/Qwen2.5-3B",
+  "performer": "Qwen/Qwen2.5-3B-Instruct",
+  "max_length": 512,
+  "test_sub_n": 400,
+  "claude_ru_n": 191,
+  "test_metrics": {
+    "bino_score": {
+      "auc_all": 0.7526302083333333,
+      "auc_ru": 0.8344791666666668,
+      "auc_eng": 0.7055208333333333,
+      "best_f1": 0.7662835249042146
+    },
+    "ppl_perf": {
+      "auc_all": 0.6863802083333335,
+      "auc_ru": 0.8018749999999999,
+      "auc_eng": 0.6102083333333335,
+      "best_f1": 0.7540453074433657
+    },
+    "ppl_obs": {
+      "auc_all": 0.6740364583333334,
+      "auc_ru": 0.7888541666666666,
+      "auc_eng": 0.5936458333333334,
+      "best_f1": 0.7516129032258064
+    }
+  },
+  "claude_vs_ru_human": {
+    "auc_binoculars": 0.6517015706806282,
+    "auc_base_ppl": 0.7946335078534031,
+    "mean_bino_ru_human": 1.0144026879024206,
+    "mean_bino_ru_llmtrace_ai": 0.8932096285705651,
+    "mean_bino_claude55": 0.9764851212319834,
+    "recall_at_ru_best_f1": 0.47643979057591623,
+    "recall_at_ru_fpr5": 0.02617801047120419
+  },
+  "neuroslop": {
+    "t1_bino": 0.7856337577127209,
+    "t2_bino": 0.7856337577127209
+  }
+}

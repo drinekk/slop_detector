@@ -38,6 +38,8 @@ const els = {
   footerModelHint: $("footerModelHint"),
   textInput: $("textInput"),
   inputCounts: $("inputCounts"),
+  modeFastBtn: $("modeFastBtn"),
+  modeBinoBtn: $("modeBinoBtn"),
   clearBtn: $("clearBtn"),
   analyzeBtn: $("analyzeBtn"),
   errorBanner: $("errorBanner"),
@@ -68,6 +70,15 @@ const els = {
 };
 
 let maxTextChars = 30000;
+let currentMode = "fast";
+let binocularsEnabled = false;
+
+function setMode(mode) {
+  if (mode === "binoculars" && !binocularsEnabled) return;
+  currentMode = mode === "binoculars" ? "binoculars" : "fast";
+  if (els.modeFastBtn) els.modeFastBtn.classList.toggle("active", currentMode === "fast");
+  if (els.modeBinoBtn) els.modeBinoBtn.classList.toggle("active", currentMode === "binoculars");
+}
 
 function fmtPct(p) {
   return `${(p * 100).toFixed(1)}%`;
@@ -136,9 +147,15 @@ function renderPrediction(data) {
   els.verdictBadge.textContent = isAi ? "AI GENERATED" : "HUMAN WRITTEN";
   els.verdictBadge.className = `badge mono ${isAi ? "badge-ai" : "badge-human"}`;
 
-  els.verdictCaption.textContent = isAi
-    ? `Высокая вероятность генерации ИИ (модель: ${data.model})`
-    : `Текст похож на написанный человеком (human: ${fmtPct(data.human_probability)})`;
+  if (data.mode === "binoculars" && data.bino_score != null) {
+    els.verdictCaption.textContent = isAi
+      ? `Binoculars: ${data.bino_score.toFixed(4)} ≤ ${data.bino_threshold} (ближе к AI)`
+      : `Binoculars: ${data.bino_score.toFixed(4)} > ${data.bino_threshold} (ближе к человеку)`;
+  } else {
+    els.verdictCaption.textContent = isAi
+      ? `Высокая вероятность генерации ИИ (модель: ${data.model})`
+      : `Текст похож на написанный человеком (human: ${fmtPct(data.human_probability)})`;
+  }
 
   els.meterFill.style.width = `${Math.max(1, Math.min(100, data.ai_probability * 100))}%`;
   els.meterFill.className = `meter-fill ${isAi ? "is-ai" : "is-human"}`;
@@ -171,13 +188,13 @@ async function analyzeText() {
 
   els.analyzeBtn.disabled = true;
   const label = els.analyzeBtn.textContent;
-  els.analyzeBtn.textContent = "АНАЛИЗ…";
+  els.analyzeBtn.textContent = currentMode === "binoculars" ? "АНАЛИЗ BINOCULARS…" : "АНАЛИЗ…";
 
   try {
     const resp = await fetch("/api/predict", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, mode: currentMode }),
     });
     const data = await resp.json();
     if (!resp.ok) throw new Error(data.detail || `Ошибка сервера (${resp.status})`);
@@ -225,11 +242,28 @@ function renderTopFeatures(features) {
 }
 
 function renderMetrics(payload) {
-  const { config, metrics, top_features: topFeatures, max_text_chars: srvMax } = payload;
+  const {
+    config,
+    metrics,
+    top_features: topFeatures,
+    max_text_chars: srvMax,
+    binoculars_enabled: binoOn,
+    binoculars_model: binoModel,
+  } = payload;
   if (srvMax) {
     maxTextChars = Number(srvMax);
     els.textInput.maxLength = maxTextChars;
     updateCounts();
+  }
+  binocularsEnabled = Boolean(binoOn);
+  if (els.modeBinoBtn) {
+    els.modeBinoBtn.disabled = !binocularsEnabled;
+    els.modeBinoBtn.title = binocularsEnabled
+      ? `Zero-shot Binoculars (${binoModel || "Qwen2.5-3B"})`
+      : "Доступно на HF Spaces (16 ГБ RAM) или при ENABLE_BINOCULARS=1";
+  }
+  if (!binocularsEnabled && currentMode === "binoculars") {
+    setMode("fast");
   }
 
   const winner = metrics.best_model || config.best_model || "lgbm_lr";
@@ -458,6 +492,10 @@ els.clearBtn.addEventListener("click", () => {
   els.telEntropy.textContent = "—";
   els.telPunct.textContent = "—";
   els.textInput.focus();
+});
+
+document.querySelectorAll(".mode-btn").forEach((btn) => {
+  btn.addEventListener("click", () => setMode(btn.dataset.mode));
 });
 
 document.querySelectorAll(".preset-btn").forEach((btn) => {

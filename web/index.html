@@ -100,7 +100,13 @@
           <div class="error-banner" id="errorBanner" hidden></div>
 
           <div class="panel-footer">
-            <div class="input-counts mono" id="inputCounts">0 слов · 0 / 30 000 симв.</div>
+            <div class="footer-left">
+              <div class="mode-switch" role="group" aria-label="Режим анализа">
+                <button type="button" class="mode-btn mono active" id="modeFastBtn" data-mode="fast">БЫСТРЫЙ · LGBM</button>
+                <button type="button" class="mode-btn mono" id="modeBinoBtn" data-mode="binoculars" title="Глубокая проверка Binoculars">ГЛУБОКИЙ · BINOCULARS</button>
+              </div>
+              <div class="input-counts mono" id="inputCounts">0 слов · 0 / 30 000 симв.</div>
+            </div>
             <div class="actions">
               <button type="button" class="btn btn-ghost mono" id="clearBtn">ОЧИСТИТЬ</button>
               <button type="button" class="btn btn-primary mono" id="analyzeBtn">ПРОВЕРИТЬ ТЕКСТ</button>

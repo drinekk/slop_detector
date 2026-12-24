@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 import time
 import warnings
@@ -26,6 +27,23 @@ from features import FEATURE_NAMES, extract_features_array
 ALLOWED_PLOTS = {"roc_curves.png", "feature_importance.png"}
 MAX_TEXT_CHARS = 30_000
 MAX_BODY_BYTES = 256 * 1024
+
+ENABLE_BINOCULARS = os.getenv("ENABLE_BINOCULARS", "0") == "1"
+BINO_OBSERVER = os.getenv("BINO_OBSERVER", "Qwen/Qwen2.5-3B")
+BINO_PERFORMER = os.getenv("BINO_PERFORMER", "Qwen/Qwen2.5-3B-Instruct")
+BINO_MAX_LENGTH = int(os.getenv("BINO_MAX_LENGTH", "256"))
+BINO_THRESHOLD = float(os.getenv("BINO_THRESHOLD", "0.972"))
+
+bino_detector = None
+if ENABLE_BINOCULARS:
+    from binoculars import BinocularsDetector
+
+    bino_detector = BinocularsDetector(
+        observer_name=BINO_OBSERVER,
+        performer_name=BINO_PERFORMER,
+        max_length=BINO_MAX_LENGTH,
+        threshold=BINO_THRESHOLD,
+    )
 
 FEATURE_DESCRIPTIONS = {
     "lr_logit": (
@@ -320,6 +338,7 @@ if WEB_DIR.exists():
 
 class PredictRequest(BaseModel):
     text: str
+    mode: str = "fast"
 
 
 @app.get("/")
@@ -336,6 +355,8 @@ async def get_metrics():
         "metrics": state["metrics"],
         "top_features": state["top_features"],
         "max_text_chars": MAX_TEXT_CHARS,
+        "binoculars_enabled": ENABLE_BINOCULARS,
+        "binoculars_model": BINO_OBSERVER,
         "artifacts_dir": str(state["artifacts_dir"].relative_to(ROOT_DIR)).replace("\\", "/"),
     }
 
@@ -367,13 +388,50 @@ async def predict(payload: PredictRequest):
         )
 
     t0 = time.perf_counter()
-    cfg = state["config"]
-    winner = cfg["best_model"]
-    threshold = float(cfg.get("threshold", 0.5))
-
+    mode = payload.mode if payload.mode in ("fast", "binoculars") else "fast"
     xs = extract_features_array([text])
     idx = state["feat_idx"]
     row = xs[0]
+    detected_lang = detect_lang(float(row[idx["cyrillic_ratio"]]), float(row[idx["latin_ratio"]]))
+    stats = {
+        "word_count": int(row[idx["word_count"]]),
+        "sent_count": int(row[idx["sent_count"]]),
+        "avg_sent_len_words": round(float(row[idx["avg_sent_len_words"]]), 2),
+        "cv_sent_len": round(float(row[idx["cv_sent_len"]]), 3),
+        "ttr": round(float(row[idx["ttr"]]), 3),
+        "char_entropy": round(float(row[idx["char_entropy"]]), 3),
+        "comma_ratio": round(float(row[idx["comma_ratio"]]), 4),
+        "em_dash_ratio": round(float(row[idx["em_dash_ratio"]]), 4),
+        "bullet_line_ratio": round(float(row[idx["bullet_line_ratio"]]), 4),
+    }
+
+    if mode == "binoculars":
+        if not ENABLE_BINOCULARS or bino_detector is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Режим Binoculars отключён на этом сервере (доступен на HF Spaces 16 ГБ RAM или при ENABLE_BINOCULARS=1).",
+            )
+        bino_res = bino_detector.score(text)
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        ai_prob = bino_res["ai_probability"]
+        return {
+            "model": f"binoculars ({BINO_OBSERVER.split('/')[-1]})",
+            "mode": "binoculars",
+            "label": bino_res["label"],
+            "ai_probability": round(ai_prob, 6),
+            "human_probability": round(1.0 - ai_prob, 6),
+            "bino_score": bino_res["bino_score"],
+            "bino_threshold": BINO_THRESHOLD,
+            "detected_lang": detected_lang,
+            "inference_ms": round(elapsed_ms, 1),
+            "threshold": 0.5,
+            "max_text_chars": MAX_TEXT_CHARS,
+            "stats": stats,
+        }
+
+    cfg = state["config"]
+    winner = cfg["best_model"]
+    threshold = float(cfg.get("threshold", 0.5))
 
     logits = []
     if cfg.get("uses_sgd") or cfg.get("uses_lr"):
@@ -400,22 +458,13 @@ async def predict(payload: PredictRequest):
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     return {
         "model": winner,
+        "mode": "fast",
         "label": "ai" if ai_prob >= threshold else "human",
         "ai_probability": round(ai_prob, 6),
         "human_probability": round(1.0 - ai_prob, 6),
-        "detected_lang": detect_lang(float(row[idx["cyrillic_ratio"]]), float(row[idx["latin_ratio"]])),
+        "detected_lang": detected_lang,
         "inference_ms": round(elapsed_ms, 1),
         "threshold": threshold,
         "max_text_chars": MAX_TEXT_CHARS,
-        "stats": {
-            "word_count": int(row[idx["word_count"]]),
-            "sent_count": int(row[idx["sent_count"]]),
-            "avg_sent_len_words": round(float(row[idx["avg_sent_len_words"]]), 2),
-            "cv_sent_len": round(float(row[idx["cv_sent_len"]]), 3),
-            "ttr": round(float(row[idx["ttr"]]), 3),
-            "char_entropy": round(float(row[idx["char_entropy"]]), 3),
-            "comma_ratio": round(float(row[idx["comma_ratio"]]), 4),
-            "em_dash_ratio": round(float(row[idx["em_dash_ratio"]]), 4),
-            "bullet_line_ratio": round(float(row[idx["bullet_line_ratio"]]), 4),
-        },
+        "stats": stats,
     }
