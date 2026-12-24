@@ -2,7 +2,7 @@
 
 Двуязычный (RU / EN) детектор текста, сгенерированного ИИ, с двумя режимами работы:
 - **Быстрый (`lgbm_lr`, по умолчанию):** классическое МО — **TF-IDF + LogisticRegression (OOF) + LightGBM** по 35 стилометрическим признакам (`~15 мс`, `<420 МБ` RAM, идеально для Render Free).
-- **Глубокий (`Binoculars`, опционально):** zero-shot детектор по паре **`Qwen/Qwen2.5-3B` + `3B-Instruct`** (`ENABLE_BINOCULARS=1`, подходит для бесплатного Hugging Face Docker Space с 16 ГБ RAM).
+- **Глубокий (`Binoculars`, опционально):** zero-shot детектор по паре **`Qwen/Qwen2.5-3B` + `3B-Instruct`** — подключается либо через бесплатный удалённый GPU-бэкенд в Colab / Kaggle (`BINO_REMOTE_URL`), либо локально (`ENABLE_BINOCULARS=1`).
 
 Обучено на датасете `iitolstykh/LLMTrace_classification` (589 086 текстов, 2 языка, 9 доменов, 38 современных LLM) с валидацией `StratifiedGroupKFold` по `topic_id`.
 
@@ -21,13 +21,15 @@
 text_detect/
 ├── artifacts/               # (~31 МБ) модель, векторизаторы, метрики и графики для сайта
 ├── notebooks/
-│   ├── train_kaggle.ipynb   # обучение классического пайплайна на Kaggle
+│   ├── train_kaggle.ipynb      # обучение классического пайплайна на Kaggle
 │   ├── binoculars_kaggle.ipynb # zero-shot бенчмарк Binoculars (Qwen2.5-3B) на T4 x2
-│   └── binoculars_out/      # результаты и графики прогона Binoculars
+│   ├── binoculars_server.ipynb # GPU-бэкенд Binoculars (Colab / Kaggle + cloudflared)
+│   └── binoculars_out/         # результаты и графики прогона Binoculars
 ├── src/
 │   ├── app.py               # FastAPI-сервер (режимы fast / binoculars)
 │   ├── features.py          # 35 стилометрических признаков
-│   └── binoculars.py        # ленивый zero-shot модуль Binoculars (HF Spaces)
+│   ├── binoculars.py        # ленивый zero-shot модуль Binoculars (fp16 / bf16 / 4-bit NF4)
+│   └── bino_server.py       # отдельный GPU-сервер Binoculars (по умолчанию 1.5B 4-bit для 4 ГБ VRAM)
 ├── web/
 │   ├── index.html           # 2 вкладки: Детектор (переключатель режимов) + Аналитика
 │   ├── styles.css           # светлая/тёмная темы, градиент, кастомный скроллбар
@@ -49,8 +51,33 @@ python -m uvicorn src.app:app --host 127.0.0.1 --port 8000
 
 После запуска откройте: `http://127.0.0.1:8000`
 
-## Деплой с Binoculars на Hugging Face Spaces (бесплатно, 16 ГБ RAM)
+## Бесплатный деплой: Render Free + Colab / Kaggle GPU
 
-1. Создайте новый Space на https://huggingface.co/spaces → **SDK: Docker** → **Hardware: CPU Basic (2 vCPU · 16 GB RAM, Free)**.
-2. Загрузите файлы репозитория (включая `Dockerfile`, `requirements*.txt`, `src/`, `web/`, `artifacts/`).
-3. Space автоматически соберётся и запустится на порту `7860` с `ENABLE_BINOCULARS=1` (первый запрос в режиме Binoculars скачает `Qwen2.5-3B` и `3B-Instruct`, после чего оба режима будут доступны через переключатель).
+1. **Сайт 24/7 на Render Free** (быстрый режим `lgbm_lr`, `<420 МБ` RAM):
+   - Подключите GitHub-репозиторий на https://render.com (**Web Service**, Free).
+   - **Build Command:** `pip install -r requirements.txt`
+   - **Start Command:** `uvicorn src.app:app --host 0.0.0.0 --port $PORT`
+2. **Подключение `Binoculars` через бесплатный GPU (по требованию):**
+   - Откройте [notebooks/binoculars_server.ipynb](notebooks/binoculars_server.ipynb) в Google Colab (`T4`) или Kaggle (`T4 x2`, включён Internet).
+   - Запустите все 3 ячейки — в выводе появится `BINO_REMOTE_URL = https://<...>.trycloudflare.com`.
+   - На Render в **Environment Variables** задайте `BINO_REMOTE_URL` равным этому URL (и при необходимости `BINO_REMOTE_TIMEOUT=60`) — переключатель **Binoculars** автоматически активируется и будет отправлять запросы на GPU.
+   - Без `BINO_REMOTE_URL` сайт продолжает стабильно работать в быстром режиме (`lgbm_lr`).
+
+## Постоянный GPU-сервер Binoculars на ПК с 4 ГБ VRAM (GTX 1050 Ti)
+
+`src/bino_server.py` запускает **`Qwen/Qwen2.5-1.5B` + `1.5B-Instruct`** в **4-bit NF4** (`bitsandbytes`, ~2.3–2.6 ГБ VRAM, без загрузки LightGBM/TF-IDF):
+
+```powershell
+# Python 3.11 / 3.12; CUDA 12.4 подходит для Pascal (GTX 1050 Ti, sm_61)
+pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+pip install fastapi uvicorn transformers accelerate bitsandbytes
+python -m uvicorn src.bino_server:app --host 127.0.0.1 --port 8001
+```
+
+Во втором окне терминала пробросьте порт через `cloudflared`:
+
+```powershell
+cloudflared tunnel --url http://127.0.0.1:8001
+```
+
+Полученный `https://<...>.trycloudflare.com` укажите в `BINO_REMOTE_URL` на Render.

@@ -248,6 +248,7 @@ function renderMetrics(payload) {
     top_features: topFeatures,
     max_text_chars: srvMax,
     binoculars_enabled: binoOn,
+    binoculars_source: binoSource,
     binoculars_model: binoModel,
   } = payload;
   if (srvMax) {
@@ -259,8 +260,8 @@ function renderMetrics(payload) {
   if (els.modeBinoBtn) {
     els.modeBinoBtn.disabled = !binocularsEnabled;
     els.modeBinoBtn.title = binocularsEnabled
-      ? `Zero-shot Binoculars (${binoModel || "Qwen2.5-3B"})`
-      : "Доступно на HF Spaces (16 ГБ RAM) или при ENABLE_BINOCULARS=1";
+      ? `Zero-shot Binoculars (${binoModel || "Qwen2.5-3B"}${binoSource === "remote" ? " · GPU" : ""})`
+      : "Подключите GPU-бэкенд (BINO_REMOTE_URL) или ENABLE_BINOCULARS=1";
   }
   if (!binocularsEnabled && currentMode === "binoculars") {
     setMode("fast");

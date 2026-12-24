@@ -1,7 +1,10 @@
+import asyncio
 import json
 import os
 import sys
 import time
+import urllib.error
+import urllib.request
 import warnings
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -29,13 +32,18 @@ MAX_TEXT_CHARS = 30_000
 MAX_BODY_BYTES = 256 * 1024
 
 ENABLE_BINOCULARS = os.getenv("ENABLE_BINOCULARS", "0") == "1"
+BINO_REMOTE_URL = os.getenv("BINO_REMOTE_URL", "").strip().rstrip("/")
+BINO_REMOTE_TIMEOUT = float(os.getenv("BINO_REMOTE_TIMEOUT", "60"))
 BINO_OBSERVER = os.getenv("BINO_OBSERVER", "Qwen/Qwen2.5-3B")
 BINO_PERFORMER = os.getenv("BINO_PERFORMER", "Qwen/Qwen2.5-3B-Instruct")
 BINO_MAX_LENGTH = int(os.getenv("BINO_MAX_LENGTH", "256"))
 BINO_THRESHOLD = float(os.getenv("BINO_THRESHOLD", "0.972"))
+BINO_LOAD_IN_4BIT = os.getenv("BINO_LOAD_IN_4BIT", "0") == "1"
+BINOCULARS_ENABLED = bool(BINO_REMOTE_URL) or ENABLE_BINOCULARS
+BINOCULARS_SOURCE = "remote" if BINO_REMOTE_URL else ("local" if ENABLE_BINOCULARS else "off")
 
 bino_detector = None
-if ENABLE_BINOCULARS:
+if ENABLE_BINOCULARS and not BINO_REMOTE_URL:
     from binoculars import BinocularsDetector
 
     bino_detector = BinocularsDetector(
@@ -43,6 +51,7 @@ if ENABLE_BINOCULARS:
         performer_name=BINO_PERFORMER,
         max_length=BINO_MAX_LENGTH,
         threshold=BINO_THRESHOLD,
+        load_in_4bit=BINO_LOAD_IN_4BIT,
     )
 
 FEATURE_DESCRIPTIONS = {
@@ -224,6 +233,56 @@ def sigmoid(x):
     return 1.0 / (1.0 + float(np.exp(-x)))
 
 
+def call_remote_binoculars(text: str) -> dict:
+    target = BINO_REMOTE_URL if BINO_REMOTE_URL.endswith("/score") else f"{BINO_REMOTE_URL}/score"
+    body = json.dumps({"text": text}).encode("utf-8")
+    req = urllib.request.Request(
+        target,
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "slop-detect/1.0",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=BINO_REMOTE_TIMEOUT) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Удалённый GPU-бэкенд Binoculars вернул ошибку HTTP {exc.code}.",
+        ) from exc
+    except TimeoutError as exc:
+        raise HTTPException(
+            status_code=504,
+            detail="Превышено время ожидания ответа от удалённого GPU-бэкенда Binoculars.",
+        ) from exc
+    except urllib.error.URLError as exc:
+        if isinstance(exc.reason, TimeoutError):
+            raise HTTPException(
+                status_code=504,
+                detail="Превышено время ожидания ответа от удалённого GPU-бэкенда Binoculars.",
+            ) from exc
+        raise HTTPException(
+            status_code=502,
+            detail="Не удалось подключиться к удалённому GPU-бэкенду Binoculars (проверьте, запущен ли Colab/Kaggle туннель).",
+        ) from exc
+    except json.JSONDecodeError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Удалённый GPU-бэкенд Binoculars вернул некорректный JSON.",
+        ) from exc
+
+    if not isinstance(data, dict) or "ai_probability" not in data or "label" not in data:
+        raise HTTPException(
+            status_code=502,
+            detail="Удалённый GPU-бэкенд Binoculars вернул неполный ответ.",
+        )
+    return data
+
+
 def detect_lang(cyr_ratio, lat_ratio):
     total = cyr_ratio + lat_ratio
     if total < 0.05:
@@ -355,7 +414,8 @@ async def get_metrics():
         "metrics": state["metrics"],
         "top_features": state["top_features"],
         "max_text_chars": MAX_TEXT_CHARS,
-        "binoculars_enabled": ENABLE_BINOCULARS,
+        "binoculars_enabled": BINOCULARS_ENABLED,
+        "binoculars_source": BINOCULARS_SOURCE,
         "binoculars_model": BINO_OBSERVER,
         "artifacts_dir": str(state["artifacts_dir"].relative_to(ROOT_DIR)).replace("\\", "/"),
     }
@@ -406,22 +466,27 @@ async def predict(payload: PredictRequest):
     }
 
     if mode == "binoculars":
-        if not ENABLE_BINOCULARS or bino_detector is None:
+        if BINO_REMOTE_URL:
+            bino_res = await asyncio.to_thread(call_remote_binoculars, text)
+        elif ENABLE_BINOCULARS and bino_detector is not None:
+            bino_res = await asyncio.to_thread(bino_detector.score, text)
+        else:
             raise HTTPException(
                 status_code=503,
-                detail="Режим Binoculars отключён на этом сервере (доступен на HF Spaces 16 ГБ RAM или при ENABLE_BINOCULARS=1).",
+                detail="Режим Binoculars отключён. Задайте BINO_REMOTE_URL (Colab/Kaggle GPU) или ENABLE_BINOCULARS=1.",
             )
-        bino_res = bino_detector.score(text)
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        ai_prob = bino_res["ai_probability"]
+        ai_prob = float(bino_res["ai_probability"])
+        model_label = bino_res.get("model") or f"binoculars ({BINO_OBSERVER.split('/')[-1]})"
+        bino_thr = float(bino_res.get("threshold", BINO_THRESHOLD))
         return {
-            "model": f"binoculars ({BINO_OBSERVER.split('/')[-1]})",
+            "model": model_label,
             "mode": "binoculars",
             "label": bino_res["label"],
             "ai_probability": round(ai_prob, 6),
             "human_probability": round(1.0 - ai_prob, 6),
-            "bino_score": bino_res["bino_score"],
-            "bino_threshold": BINO_THRESHOLD,
+            "bino_score": bino_res.get("bino_score"),
+            "bino_threshold": bino_thr,
             "detected_lang": detected_lang,
             "inference_ms": round(elapsed_ms, 1),
             "threshold": 0.5,
