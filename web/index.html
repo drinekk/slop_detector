@@ -11,8 +11,8 @@
     (function () {
       try {
         var saved = localStorage.getItem("slop_detect_theme");
-        var theme = saved || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-        document.documentElement.dataset.theme = theme;
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.dataset.theme = saved || (prefersDark ? "dark" : "light");
       } catch (e) {
         document.documentElement.dataset.theme = "light";
       }
@@ -21,7 +21,6 @@
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-  <!-- Fixed Top Bar (56px) -->
   <header class="topbar">
     <div class="topbar-left">
       <a href="#detector" class="brand" data-page-link="detector">
@@ -53,7 +52,6 @@
     </div>
   </header>
 
-  <!-- PAGE 1: FULL-VIEWPORT DETECTOR -->
   <main class="page page-detector active" id="page-detector" role="tabpanel" aria-labelledby="tab-detector">
     <div class="detector-shell">
       <div class="detector-head">
@@ -79,7 +77,6 @@
       </div>
 
       <div class="detector-workspace">
-        <!-- Input Panel -->
         <div class="panel input-panel">
           <div class="panel-header">
             <span class="panel-title mono">ВХОДНОЙ ТЕКСТ</span>
@@ -111,7 +108,6 @@
           </div>
         </div>
 
-        <!-- Verdict Specimen Panel -->
         <div class="panel result-panel">
           <div class="panel-header">
             <span class="panel-title mono">ВЕРДИКТ МОДЕЛИ</span>
@@ -195,10 +191,8 @@
     </div>
   </main>
 
-  <!-- PAGE 2: ANALYTICS, TOP-20 FEATURES, VISUALS & SPEC -->
   <main class="page page-analytics" id="page-analytics" role="tabpanel" aria-labelledby="tab-analytics" hidden>
     <div class="analytics-layout">
-      <!-- Sticky Left Sub-Navigation -->
       <aside class="subnav-rail">
         <div class="subnav-title mono">НАВИГАЦИЯ</div>
         <nav class="subnav" aria-label="Разделы аналитики">
@@ -226,9 +220,7 @@
         </div>
       </aside>
 
-      <!-- Analytics Content -->
       <div class="analytics-content">
-        <!-- 01: Models -->
         <section id="sec-models" class="section">
           <div class="eyebrow mono">01 / БЕНЧМАРК МОДЕЛЕЙ</div>
           <h2 class="section-title">Сравнение на valid и test</h2>
@@ -257,7 +249,6 @@
           </div>
         </section>
 
-        <!-- 02: Domains & Languages -->
         <section id="sec-domains" class="section">
           <div class="eyebrow mono">02 / ОБОБЩАЮЩАЯ СПОСОБНОСТЬ</div>
           <h2 class="section-title">Домены и языковые срезы</h2>
@@ -295,7 +286,6 @@
           </div>
         </section>
 
-        <!-- 03: Top-20 Features -->
         <section id="sec-features" class="section">
           <div class="eyebrow mono">03 / ИНТЕРПРЕТИРУЕМОСТЬ МОДЕЛИ</div>
           <h2 class="section-title">Топ-20 признаков (LightGBM Total Gain)</h2>
@@ -318,7 +308,6 @@
           </div>
         </section>
 
-        <!-- 04: Visuals -->
         <section id="sec-visuals" class="section">
           <div class="eyebrow mono">04 / ВИЗУАЛЬНЫЙ ОТЧЁТ</div>
           <h2 class="section-title">ROC-кривые и график важности</h2>
@@ -357,7 +346,6 @@
           </div>
         </section>
 
-        <!-- 05: Specification & API -->
         <section id="sec-spec" class="section">
           <div class="eyebrow mono">05 / СПЕЦИФИКАЦИЯ СИСТЕМЫ</div>
           <h2 class="section-title">Пайплайн, данные и API</h2>
@@ -417,7 +405,6 @@
     </div>
   </main>
 
-  <!-- Lightbox Modal -->
   <div class="lightbox" id="lightbox" hidden>
     <div class="lightbox-backdrop" id="lightboxClose"></div>
     <div class="lightbox-content">

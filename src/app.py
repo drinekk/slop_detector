@@ -1,21 +1,16 @@
-"""FastAPI backend for the bilingual (RU/EN) AI-text detector web app."""
-
-from __future__ import annotations
-
 import json
 import sys
 import time
 import warnings
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
 
 import joblib
 import numpy as np
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from scipy import sparse
 from sklearn.exceptions import InconsistentVersionWarning
 
@@ -26,13 +21,13 @@ WEB_DIR = ROOT_DIR / "web"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from features import FEATURE_NAMES, extract_features_array  # noqa: E402
+from features import FEATURE_NAMES, extract_features_array
 
-ALLOWED_ARTIFACT_FILES = {"roc_curves.png", "feature_importance.png"}
+ALLOWED_PLOTS = {"roc_curves.png", "feature_importance.png"}
 MAX_TEXT_CHARS = 30_000
-MAX_BODY_BYTES = 256 * 1024  # 256 KB
+MAX_BODY_BYTES = 256 * 1024
 
-FEATURE_DESCRIPTIONS: dict[str, tuple[str, str]] = {
+FEATURE_DESCRIPTIONS = {
     "lr_logit": (
         "Логит LogisticRegression (TF-IDF)",
         "Out-of-fold скор (log-odds) линейной модели по 230 000 словных и символьных n-грамм — главный сигнал о типичных для LLM словах, связках и оборотах.",
@@ -203,37 +198,66 @@ FEATURE_DESCRIPTIONS: dict[str, tuple[str, str]] = {
     ),
 }
 
-
-def _resolve_artifacts_dir() -> Path:
-    path = ROOT_DIR / "artifacts"
-    if not (path / "config.json").exists():
-        raise FileNotFoundError(f"Could not locate {path / 'config.json'}")
-    return path
+state = {}
 
 
-def _sigmoid(x: float) -> float:
-    x_clip = max(-30.0, min(30.0, float(x)))
-    return 1.0 / (1.0 + float(np.exp(-x_clip)))
+def sigmoid(x):
+    x = max(-30.0, min(30.0, float(x)))
+    return 1.0 / (1.0 + float(np.exp(-x)))
 
 
-def _detect_lang(cyrillic_ratio: float, latin_ratio: float) -> str:
-    total = cyrillic_ratio + latin_ratio
+def detect_lang(cyr_ratio, lat_ratio):
+    total = cyr_ratio + lat_ratio
     if total < 0.05:
         return "Mixed"
-    cyr_share = cyrillic_ratio / total
-    if cyr_share >= 0.7:
+    share = cyr_ratio / total
+    if share >= 0.7:
         return "RU"
-    if cyr_share <= 0.3:
+    if share <= 0.3:
         return "EN"
     return "Mixed"
 
 
-_state: dict[str, Any] = {}
+def get_top_features(lgbm_model, config):
+    if lgbm_model is None:
+        return []
+    names = list(FEATURE_NAMES)
+    if config.get("uses_sgd"):
+        names.append("sgd_logit")
+    if config.get("uses_lr"):
+        names.append("lr_logit")
+
+    gains = lgbm_model.booster_.feature_importance(importance_type="gain")
+    if len(gains) != len(names):
+        return []
+
+    total = float(np.sum(gains)) or 1.0
+    ranked = sorted(zip(names, gains), key=lambda kv: float(kv[1]), reverse=True)[:20]
+
+    result = []
+    for rank, (name, gain_val) in enumerate(ranked, start=1):
+        g = float(gain_val)
+        title, desc = FEATURE_DESCRIPTIONS.get(name, (name, "Статистический признак текста."))
+        result.append(
+            {
+                "rank": rank,
+                "feature": name,
+                "title": title,
+                "description": desc,
+                "gain": round(g, 2),
+                "share_pct": round((g / total) * 100.0, 2),
+            }
+        )
+    return result
 
 
-def _load_bundle() -> dict[str, Any]:
-    artifacts_dir = _resolve_artifacts_dir()
-    with open(artifacts_dir / "config.json", "r", encoding="utf-8") as f:
+def load_bundle():
+    artifacts_dir = ROOT_DIR / "artifacts"
+    cfg_path = artifacts_dir / "config.json"
+    if not cfg_path.exists():
+        raise FileNotFoundError(f"Missing {cfg_path}")
+
+    with open(cfg_path, "r", encoding="utf-8") as f:
         config = json.load(f)
 
     metrics = {}
@@ -242,45 +266,14 @@ def _load_bundle() -> dict[str, Any]:
         with open(metrics_path, "r", encoding="utf-8") as f:
             metrics = json.load(f)
 
+    needs_tfidf = config.get("uses_sgd") or config.get("uses_lr")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", InconsistentVersionWarning)
-        word_vec = joblib.load(artifacts_dir / "vectorizer_word.joblib") if (config.get("uses_sgd") or config.get("uses_lr")) else None
-        char_vec = joblib.load(artifacts_dir / "vectorizer_char.joblib") if (config.get("uses_sgd") or config.get("uses_lr")) else None
+        word_vec = joblib.load(artifacts_dir / "vectorizer_word.joblib") if needs_tfidf else None
+        char_vec = joblib.load(artifacts_dir / "vectorizer_char.joblib") if needs_tfidf else None
         lr_model = joblib.load(artifacts_dir / "lr_model.joblib") if config.get("uses_lr") else None
         sgd_model = joblib.load(artifacts_dir / "sgd_model.joblib") if config.get("uses_sgd") else None
         lgbm_model = joblib.load(artifacts_dir / "lgbm_best.joblib") if config.get("uses_stylo") else None
-
-    feat_idx = {name: i for i, name in enumerate(FEATURE_NAMES)}
-    top_features: list[dict[str, Any]] = []
-    if lgbm_model is not None:
-        lgbm_feature_names = list(FEATURE_NAMES)
-        if config.get("uses_sgd"):
-            lgbm_feature_names.append("sgd_logit")
-        if config.get("uses_lr"):
-            lgbm_feature_names.append("lr_logit")
-        gains = lgbm_model.booster_.feature_importance(importance_type="gain")
-        if len(gains) == len(lgbm_feature_names):
-            total_gain = float(np.sum(gains)) or 1.0
-            ranked = sorted(
-                zip(lgbm_feature_names, gains),
-                key=lambda kv: float(kv[1]),
-                reverse=True,
-            )[:20]
-            for rank, (fname, gain_val) in enumerate(ranked, start=1):
-                g = float(gain_val)
-                title, desc = FEATURE_DESCRIPTIONS.get(
-                    fname, (fname, "Статистический или стилометрический признак текста.")
-                )
-                top_features.append(
-                    {
-                        "rank": rank,
-                        "feature": fname,
-                        "title": title,
-                        "description": desc,
-                        "gain": round(g, 2),
-                        "share_pct": round((g / total_gain) * 100.0, 2),
-                    }
-                )
 
     return {
         "artifacts_dir": artifacts_dir,
@@ -291,159 +284,139 @@ def _load_bundle() -> dict[str, Any]:
         "lr_model": lr_model,
         "sgd_model": sgd_model,
         "lgbm_model": lgbm_model,
-        "feat_idx": feat_idx,
-        "top_features": top_features,
+        "feat_idx": {name: i for i, name in enumerate(FEATURE_NAMES)},
+        "top_features": get_top_features(lgbm_model, config),
     }
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
-    bundle = _load_bundle()
-    _state.clear()
-    _state.update(bundle)
-    print(
-        f"[app] Loaded model '{bundle['config']['best_model']}' "
-        f"from {bundle['artifacts_dir']}",
-        flush=True,
-    )
+async def lifespan(_app):
+    bundle = load_bundle()
+    state.clear()
+    state.update(bundle)
+    print(f"Loaded {bundle['config']['best_model']} from {bundle['artifacts_dir']}", flush=True)
     yield
-    _state.clear()
+    state.clear()
 
 
 app = FastAPI(title="SLOP.DETECT — Bilingual AI Text Detector", lifespan=lifespan)
 
 
 @app.middleware("http")
-async def limit_request_size(request: Request, call_next):
+async def check_body_size(request: Request, call_next):
     if request.url.path == "/api/predict":
-        cl = request.headers.get("content-length")
-        if cl is not None:
-            try:
-                if int(cl) > MAX_BODY_BYTES:
-                    return JSONResponse(
-                        status_code=413,
-                        content={"detail": f"Размер запроса превышает лимит {MAX_BODY_BYTES // 1024} КБ"},
-                    )
-            except ValueError:
-                pass
+        raw_len = request.headers.get("content-length")
+        if raw_len and raw_len.isdigit() and int(raw_len) > MAX_BODY_BYTES:
+            return JSONResponse(
+                status_code=413,
+                content={"detail": f"Размер запроса превышает лимит {MAX_BODY_BYTES // 1024} КБ"},
+            )
     return await call_next(request)
+
 
 if WEB_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
 
 
 class PredictRequest(BaseModel):
-    text: str = Field(..., description="Input Russian or English text to classify")
+    text: str
 
 
 @app.get("/")
-async def index() -> FileResponse:
+async def index():
     return FileResponse(WEB_DIR / "index.html")
 
 
 @app.get("/api/metrics")
-async def get_metrics() -> dict[str, Any]:
-    if not _state:
-        raise HTTPException(status_code=503, detail="Model bundle is not loaded")
+async def get_metrics():
+    if not state:
+        raise HTTPException(status_code=503, detail="Модель ещё не загружена")
     return {
-        "config": _state["config"],
-        "metrics": _state["metrics"],
-        "top_features": _state["top_features"],
+        "config": state["config"],
+        "metrics": state["metrics"],
+        "top_features": state["top_features"],
         "max_text_chars": MAX_TEXT_CHARS,
-        "artifacts_dir": str(_state["artifacts_dir"].relative_to(ROOT_DIR)).replace("\\", "/"),
+        "artifacts_dir": str(state["artifacts_dir"].relative_to(ROOT_DIR)).replace("\\", "/"),
     }
 
 
 @app.get("/artifacts/{filename}")
-async def get_artifact(filename: str) -> FileResponse:
-    if filename not in ALLOWED_ARTIFACT_FILES:
-        raise HTTPException(status_code=404, detail="Artifact not found")
-    if not _state:
-        raise HTTPException(status_code=503, detail="Model bundle is not loaded")
-    target = _state["artifacts_dir"] / filename
+async def get_artifact(filename: str):
+    if filename not in ALLOWED_PLOTS or not state:
+        raise HTTPException(status_code=404, detail="Файл не найден")
+    target = state["artifacts_dir"] / filename
     if not target.exists():
-        raise HTTPException(status_code=404, detail="Artifact file missing on disk")
+        raise HTTPException(status_code=404, detail="Файл отсутствует")
     return FileResponse(target, media_type="image/png")
 
 
 @app.post("/api/predict")
-async def predict(payload: PredictRequest) -> dict[str, Any]:
-    if not _state:
-        raise HTTPException(status_code=503, detail="Model bundle is not loaded")
+async def predict(payload: PredictRequest):
+    if not state:
+        raise HTTPException(status_code=503, detail="Модель ещё не загружена")
 
     text = payload.text.strip()
     if not text:
         raise HTTPException(status_code=400, detail="Текст не может быть пустым")
     if len(text) > MAX_TEXT_CHARS:
-        limit_fmt = f"{MAX_TEXT_CHARS:,}".replace(",", " ")
+        limit_str = f"{MAX_TEXT_CHARS:,}".replace(",", " ")
+        cur_str = f"{len(text):,}".replace(",", " ")
         raise HTTPException(
             status_code=400,
-            detail=f"Превышен лимит: максимум {limit_fmt} символов (сейчас {len(text):,})".replace(",", " "),
+            detail=f"Превышен лимит: максимум {limit_str} символов (сейчас {cur_str})",
         )
 
     t0 = time.perf_counter()
-    cfg = _state["config"]
+    cfg = state["config"]
     winner = cfg["best_model"]
     threshold = float(cfg.get("threshold", 0.5))
 
-    Xs = extract_features_array([text])
-    feat_idx = _state["feat_idx"]
-    row = Xs[0]
+    xs = extract_features_array([text])
+    idx = state["feat_idx"]
+    row = xs[0]
 
-    extra_cols: list[np.ndarray] = []
-    ai_prob: float
-
+    logits = []
     if cfg.get("uses_sgd") or cfg.get("uses_lr"):
-        Xw = _state["word_vec"].transform([text]).astype(np.float32, copy=False)
-        Xc = _state["char_vec"].transform([text]).astype(np.float32, copy=False)
-        X_tfidf = sparse.hstack([Xw, Xc], format="csr", dtype=np.float32)
+        xw = state["word_vec"].transform([text]).astype(np.float32, copy=False)
+        xc = state["char_vec"].transform([text]).astype(np.float32, copy=False)
+        x_tfidf = sparse.hstack([xw, xc], format="csr", dtype=np.float32)
 
-        if cfg.get("uses_sgd") and _state["sgd_model"] is not None:
-            sgd_logit = _state["sgd_model"].decision_function(X_tfidf).astype(np.float32)
-            extra_cols.append(sgd_logit)
-        if cfg.get("uses_lr") and _state["lr_model"] is not None:
-            lr_logit = _state["lr_model"].decision_function(X_tfidf).astype(np.float32)
-            extra_cols.append(lr_logit)
-        del Xw, Xc, X_tfidf
+        if cfg.get("uses_sgd") and state["sgd_model"] is not None:
+            logits.append(state["sgd_model"].decision_function(x_tfidf).astype(np.float32))
+        if cfg.get("uses_lr") and state["lr_model"] is not None:
+            logits.append(state["lr_model"].decision_function(x_tfidf).astype(np.float32))
+        del xw, xc, x_tfidf
 
-    if winner == "sgd" and extra_cols:
-        ai_prob = _sigmoid(float(extra_cols[0][0]))
-    elif winner == "lr" and extra_cols:
-        ai_prob = _sigmoid(float(extra_cols[-1][0]))
-    elif cfg.get("uses_stylo") and _state["lgbm_model"] is not None:
-        X_in = np.column_stack([Xs, *extra_cols]) if extra_cols else Xs
-        ai_prob = float(_state["lgbm_model"].predict_proba(X_in)[0, 1])
+    if winner == "sgd" and logits:
+        ai_prob = sigmoid(float(logits[0][0]))
+    elif winner == "lr" and logits:
+        ai_prob = sigmoid(float(logits[-1][0]))
+    elif cfg.get("uses_stylo") and state["lgbm_model"] is not None:
+        x_in = np.column_stack([xs, *logits]) if logits else xs
+        ai_prob = float(state["lgbm_model"].predict_proba(x_in)[0, 1])
     else:
-        raise HTTPException(status_code=500, detail=f"Unsupported model configuration: {winner}")
+        raise HTTPException(status_code=500, detail=f"Неизвестная модель: {winner}")
 
-    inference_ms = (time.perf_counter() - t0) * 1000.0
-    label = "ai" if ai_prob >= threshold else "human"
-    detected_lang = _detect_lang(
-        float(row[feat_idx["cyrillic_ratio"]]),
-        float(row[feat_idx["latin_ratio"]]),
-    )
-
-    stats = {
-        "word_count": int(row[feat_idx["word_count"]]),
-        "sent_count": int(row[feat_idx["sent_count"]]),
-        "avg_sent_len_words": round(float(row[feat_idx["avg_sent_len_words"]]), 2),
-        "cv_sent_len": round(float(row[feat_idx["cv_sent_len"]]), 3),
-        "ttr": round(float(row[feat_idx["ttr"]]), 3),
-        "char_entropy": round(float(row[feat_idx["char_entropy"]]), 3),
-        "comma_ratio": round(float(row[feat_idx["comma_ratio"]]), 4),
-        "em_dash_ratio": round(float(row[feat_idx["em_dash_ratio"]]), 4),
-        "double_newline_ratio": round(float(row[feat_idx["double_newline_ratio"]]), 4),
-        "bullet_line_ratio": round(float(row[feat_idx["bullet_line_ratio"]]), 4),
-    }
-
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
     return {
         "model": winner,
-        "label": label,
+        "label": "ai" if ai_prob >= threshold else "human",
         "ai_probability": round(ai_prob, 6),
         "human_probability": round(1.0 - ai_prob, 6),
-        "detected_lang": detected_lang,
-        "inference_ms": round(inference_ms, 1),
+        "detected_lang": detect_lang(float(row[idx["cyrillic_ratio"]]), float(row[idx["latin_ratio"]])),
+        "inference_ms": round(elapsed_ms, 1),
         "threshold": threshold,
         "max_text_chars": MAX_TEXT_CHARS,
-        "stats": stats,
+        "stats": {
+            "word_count": int(row[idx["word_count"]]),
+            "sent_count": int(row[idx["sent_count"]]),
+            "avg_sent_len_words": round(float(row[idx["avg_sent_len_words"]]), 2),
+            "cv_sent_len": round(float(row[idx["cv_sent_len"]]), 3),
+            "ttr": round(float(row[idx["ttr"]]), 3),
+            "char_entropy": round(float(row[idx["char_entropy"]]), 3),
+            "comma_ratio": round(float(row[idx["comma_ratio"]]), 4),
+            "em_dash_ratio": round(float(row[idx["em_dash_ratio"]]), 4),
+            "double_newline_ratio": round(float(row[idx["double_newline_ratio"]]), 4),
+            "bullet_line_ratio": round(float(row[idx["bullet_line_ratio"]]), 4),
+        },
     }

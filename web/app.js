@@ -18,55 +18,63 @@ const MODEL_LABELS = {
   lgbm_stylo: "LightGBM (stylo only)",
 };
 
+const $ = (id) => document.getElementById(id);
+
 const els = {
-  tabDetector: document.getElementById("tab-detector"),
-  tabAnalytics: document.getElementById("tab-analytics"),
-  pageDetector: document.getElementById("page-detector"),
-  pageAnalytics: document.getElementById("page-analytics"),
-  themeToggle: document.getElementById("themeToggle"),
-  themeLabel: document.getElementById("themeLabel"),
-  statusPill: document.getElementById("statusPill"),
-  statusText: document.getElementById("statusText"),
-  kpiOverall: document.getElementById("kpiOverall"),
-  kpiRu: document.getElementById("kpiRu"),
-  kpiEng: document.getElementById("kpiEng"),
-  langRuAuc: document.getElementById("langRuAuc"),
-  langEngAuc: document.getElementById("langEngAuc"),
-  synergyGain: document.getElementById("synergyGain"),
-  footerModelHint: document.getElementById("footerModelHint"),
-  textInput: document.getElementById("textInput"),
-  inputCounts: document.getElementById("inputCounts"),
-  clearBtn: document.getElementById("clearBtn"),
-  analyzeBtn: document.getElementById("analyzeBtn"),
-  errorBanner: document.getElementById("errorBanner"),
-  verdictBadge: document.getElementById("verdictBadge"),
-  verdictPercent: document.getElementById("verdictPercent"),
-  verdictCaption: document.getElementById("verdictCaption"),
-  meterFill: document.getElementById("meterFill"),
-  scoreHuman: document.getElementById("scoreHuman"),
-  scoreLang: document.getElementById("scoreLang"),
-  scoreTime: document.getElementById("scoreTime"),
-  telWordsSents: document.getElementById("telWordsSents"),
-  telAvgSent: document.getElementById("telAvgSent"),
-  telBurst: document.getElementById("telBurst"),
-  telTtr: document.getElementById("telTtr"),
-  telEntropy: document.getElementById("telEntropy"),
-  telPunct: document.getElementById("telPunct"),
-  modelsTableBody: document.getElementById("modelsTableBody"),
-  domainBars: document.getElementById("domainBars"),
-  topFeaturesList: document.getElementById("topFeaturesList"),
-  footerRuntime: document.getElementById("footerRuntime"),
-  copyCurlBtn: document.getElementById("copyCurlBtn"),
-  curlSnippet: document.getElementById("curlSnippet"),
-  lightbox: document.getElementById("lightbox"),
-  lightboxImg: document.getElementById("lightboxImg"),
-  lightboxCaption: document.getElementById("lightboxCaption"),
-  lightboxClose: document.getElementById("lightboxClose"),
-  lightboxCloseBtn: document.getElementById("lightboxCloseBtn"),
+  tabDetector: $("tab-detector"),
+  tabAnalytics: $("tab-analytics"),
+  pageDetector: $("page-detector"),
+  pageAnalytics: $("page-analytics"),
+  themeToggle: $("themeToggle"),
+  themeLabel: $("themeLabel"),
+  statusPill: $("statusPill"),
+  statusText: $("statusText"),
+  kpiOverall: $("kpiOverall"),
+  kpiRu: $("kpiRu"),
+  kpiEng: $("kpiEng"),
+  langRuAuc: $("langRuAuc"),
+  langEngAuc: $("langEngAuc"),
+  synergyGain: $("synergyGain"),
+  footerModelHint: $("footerModelHint"),
+  textInput: $("textInput"),
+  inputCounts: $("inputCounts"),
+  clearBtn: $("clearBtn"),
+  analyzeBtn: $("analyzeBtn"),
+  errorBanner: $("errorBanner"),
+  verdictBadge: $("verdictBadge"),
+  verdictPercent: $("verdictPercent"),
+  verdictCaption: $("verdictCaption"),
+  meterFill: $("meterFill"),
+  scoreHuman: $("scoreHuman"),
+  scoreLang: $("scoreLang"),
+  scoreTime: $("scoreTime"),
+  telWordsSents: $("telWordsSents"),
+  telAvgSent: $("telAvgSent"),
+  telBurst: $("telBurst"),
+  telTtr: $("telTtr"),
+  telEntropy: $("telEntropy"),
+  telPunct: $("telPunct"),
+  modelsTableBody: $("modelsTableBody"),
+  domainBars: $("domainBars"),
+  topFeaturesList: $("topFeaturesList"),
+  footerRuntime: $("footerRuntime"),
+  copyCurlBtn: $("copyCurlBtn"),
+  curlSnippet: $("curlSnippet"),
+  lightbox: $("lightbox"),
+  lightboxImg: $("lightboxImg"),
+  lightboxCaption: $("lightboxCaption"),
+  lightboxClose: $("lightboxClose"),
+  lightboxCloseBtn: $("lightboxCloseBtn"),
 };
+
+let maxTextChars = 30000;
 
 function fmtPct(p) {
   return `${(p * 100).toFixed(1)}%`;
+}
+
+function fmtInt(n) {
+  return Number(n).toLocaleString("ru-RU");
 }
 
 function fmtGain(g) {
@@ -85,12 +93,10 @@ function switchPage(page, updateHash = true) {
   els.tabAnalytics.setAttribute("aria-selected", String(!isDetector));
 
   if (updateHash) {
-    window.history.replaceState(null, "", isDetector ? "#detector" : "#analytics");
+    history.replaceState(null, "", isDetector ? "#detector" : "#analytics");
   }
   window.scrollTo({ top: 0, behavior: "instant" });
 }
-
-let maxTextChars = 30000;
 
 function applyTheme(theme) {
   const next = theme === "dark" ? "dark" : "light";
@@ -100,21 +106,14 @@ function applyTheme(theme) {
   }
   try {
     localStorage.setItem("slop_detect_theme", next);
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function fmtInt(n) {
-  return Number(n).toLocaleString("ru-RU");
+  } catch {}
 }
 
 function updateCounts() {
   const txt = els.textInput.value;
-  const chars = txt.length;
   const words = txt.trim() ? txt.trim().split(/\s+/).length : 0;
-  els.inputCounts.textContent = `${words} слов · ${fmtInt(chars)} / ${fmtInt(maxTextChars)} симв.`;
-  els.inputCounts.classList.toggle("is-near-limit", chars >= maxTextChars * 0.95);
+  els.inputCounts.textContent = `${words} слов · ${fmtInt(txt.length)} / ${fmtInt(maxTextChars)} симв.`;
+  els.inputCounts.classList.toggle("is-near-limit", txt.length >= maxTextChars * 0.95);
 }
 
 function showError(msg) {
@@ -129,9 +128,9 @@ function clearError() {
 
 function renderPrediction(data) {
   const isAi = data.label === "ai";
-  const displayPct = fmtPct(data.ai_probability);
+  const pct = fmtPct(data.ai_probability);
 
-  els.verdictPercent.textContent = displayPct;
+  els.verdictPercent.textContent = pct;
   els.verdictPercent.className = `verdict-percent mono ${isAi ? "is-ai" : "is-human"}`;
 
   els.verdictBadge.textContent = isAi ? "AI GENERATED" : "HUMAN WRITTEN";
@@ -171,7 +170,7 @@ async function analyzeText() {
   }
 
   els.analyzeBtn.disabled = true;
-  const origLabel = els.analyzeBtn.textContent;
+  const label = els.analyzeBtn.textContent;
   els.analyzeBtn.textContent = "АНАЛИЗ…";
 
   try {
@@ -181,15 +180,13 @@ async function analyzeText() {
       body: JSON.stringify({ text }),
     });
     const data = await resp.json();
-    if (!resp.ok) {
-      throw new Error(data.detail || `Ошибка сервера (${resp.status})`);
-    }
+    if (!resp.ok) throw new Error(data.detail || `Ошибка сервера (${resp.status})`);
     renderPrediction(data);
   } catch (err) {
     showError(err.message || "Не удалось выполнить запрос к модели.");
   } finally {
     els.analyzeBtn.disabled = false;
-    els.analyzeBtn.textContent = origLabel;
+    els.analyzeBtn.textContent = label;
   }
 }
 
@@ -202,11 +199,11 @@ function renderTopFeatures(features) {
 
   els.topFeaturesList.innerHTML = features
     .map((f) => {
-      const rankStr = String(f.rank).padStart(2, "0");
-      const barPct = Math.max(2, (f.share_pct / maxShare) * 100);
+      const rank = String(f.rank).padStart(2, "0");
+      const bar = Math.max(2, (f.share_pct / maxShare) * 100);
       return `
         <div class="feature-row ${f.rank === 1 ? "is-primary" : ""}">
-          <div class="feature-rank mono">#${rankStr}</div>
+          <div class="feature-rank mono">#${rank}</div>
           <div class="feature-body">
             <div class="feature-title-line">
               <span class="feature-title">${f.title}</span>
@@ -218,7 +215,7 @@ function renderTopFeatures(features) {
           <div class="feature-share">
             <span class="feature-share-val mono">${f.share_pct.toFixed(2)}%</span>
             <div class="feature-share-track">
-              <div class="feature-share-fill" style="width: ${barPct.toFixed(1)}%;"></div>
+              <div class="feature-share-fill" style="width: ${bar.toFixed(1)}%;"></div>
             </div>
           </div>
         </div>
@@ -228,12 +225,13 @@ function renderTopFeatures(features) {
 }
 
 function renderMetrics(payload) {
-  const { config, metrics, top_features: topFeatures, max_text_chars: srvMaxChars } = payload;
-  if (srvMaxChars) {
-    maxTextChars = Number(srvMaxChars);
+  const { config, metrics, top_features: topFeatures, max_text_chars: srvMax } = payload;
+  if (srvMax) {
+    maxTextChars = Number(srvMax);
     els.textInput.maxLength = maxTextChars;
     updateCounts();
   }
+
   const winner = metrics.best_model || config.best_model || "lgbm_lr";
   const testMap = metrics.test || {};
   const validMap = metrics.valid || {};
@@ -256,11 +254,9 @@ function renderMetrics(payload) {
   }
 
   if (metrics.total_runtime_s) {
-    const mins = (metrics.total_runtime_s / 60).toFixed(1);
-    els.footerRuntime.textContent = `KAGGLE TRAIN TIME: ${mins} MIN`;
+    els.footerRuntime.textContent = `KAGGLE TRAIN TIME: ${(metrics.total_runtime_s / 60).toFixed(1)} MIN`;
   }
 
-  // Models table
   const rows = Object.keys(testMap)
     .map((name) => ({ name, valid: validMap[name], test: testMap[name] }))
     .sort((a, b) => (b.test?.roc_auc || 0) - (a.test?.roc_auc || 0));
@@ -288,26 +284,22 @@ function renderMetrics(payload) {
     })
     .join("");
 
-  // Domain bars
   const domains = testMap[winner]?.per_domain || {};
   const domainList = Object.entries(domains)
     .map(([name, info]) => ({ name, n: info.n, auc: info.roc_auc }))
     .sort((a, b) => b.auc - a.auc);
 
-  const minScale = 0.96;
-  const maxScale = 1.0;
-
   els.domainBars.innerHTML = domainList
-    .map((d, idx) => {
-      const widthPct = Math.max(4, Math.min(100, ((d.auc - minScale) / (maxScale - minScale)) * 100));
+    .map((d, i) => {
+      const width = Math.max(4, Math.min(100, ((d.auc - 0.96) / 0.04) * 100));
       return `
-        <div class="domain-row ${idx === 0 ? "is-top" : ""}">
+        <div class="domain-row ${i === 0 ? "is-top" : ""}">
           <div>
             <span class="domain-name mono">${d.name}</span>
-            <span class="domain-count mono">${d.n.toLocaleString("ru-RU")} samples</span>
+            <span class="domain-count mono">${fmtInt(d.n)} samples</span>
           </div>
           <div class="domain-track">
-            <div class="domain-fill" style="width: ${widthPct.toFixed(1)}%;"></div>
+            <div class="domain-fill" style="width: ${width.toFixed(1)}%;"></div>
           </div>
           <div class="domain-auc mono">${d.auc.toFixed(4)}</div>
         </div>
@@ -335,12 +327,9 @@ function setupSubnavSpy() {
   const observer = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          const id = entry.target.getAttribute("id");
-          links.forEach((link) => {
-            link.classList.toggle("active", link.dataset.subsec === id);
-          });
-        }
+        if (!entry.isIntersecting) return;
+        const id = entry.target.getAttribute("id");
+        links.forEach((link) => link.classList.toggle("active", link.dataset.subsec === id));
       });
     },
     { rootMargin: "-25% 0px -65% 0px" }
@@ -361,7 +350,68 @@ function closeLightbox() {
   document.body.style.overflow = "";
 }
 
-// Tab & page link events
+function setupCursorGradient() {
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  const root = document.documentElement;
+  root.dataset.cursorFx = "on";
+
+  let targetX = 0.5;
+  let targetY = 0.35;
+  let curX = 0.5;
+  let curY = 0.35;
+  let hasPointer = false;
+
+  window.addEventListener(
+    "pointermove",
+    (e) => {
+      hasPointer = true;
+      targetX = Math.max(0, Math.min(1, e.clientX / (window.innerWidth || 1)));
+      targetY = Math.max(0, Math.min(1, e.clientY / (window.innerHeight || 1)));
+    },
+    { passive: true }
+  );
+
+  document.querySelectorAll(".btn-primary, .swatch-accent").forEach((el) => {
+    el.addEventListener(
+      "pointermove",
+      (e) => {
+        const rect = el.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+        // invert so the bright core follows the pointer
+        el.style.setProperty("--local-x", `${((1 - px) * 100).toFixed(1)}%`);
+        el.style.setProperty("--local-y", `${((1 - py) * 100).toFixed(1)}%`);
+      },
+      { passive: true }
+    );
+    el.addEventListener("pointerleave", () => {
+      el.style.removeProperty("--local-x");
+      el.style.removeProperty("--local-y");
+    });
+  });
+
+  function tick(ts) {
+    const driftX = 0.5 + Math.sin(ts * 0.0006) * (hasPointer ? 0.12 : 0.38);
+    const driftY = 0.5 + Math.cos(ts * 0.0005) * (hasPointer ? 0.1 : 0.32);
+
+    const goalX = hasPointer ? (1 - targetX) * 0.78 + driftX * 0.22 : driftX;
+    const goalY = hasPointer ? (1 - targetY) * 0.78 + driftY * 0.22 : driftY;
+
+    curX += (goalX - curX) * 0.08;
+    curY += (goalY - curY) * 0.08;
+
+    root.style.setProperty("--g-pos-x", `${(curX * 100).toFixed(2)}%`);
+    root.style.setProperty("--g-pos-y", `${(curY * 100).toFixed(2)}%`);
+    root.style.setProperty("--g-bar-x", `${(curX * 100).toFixed(2)}%`);
+
+    requestAnimationFrame(tick);
+  }
+
+  requestAnimationFrame(tick);
+}
+
 document.querySelectorAll("[data-page]").forEach((btn) => {
   btn.addEventListener("click", () => switchPage(btn.dataset.page));
 });
@@ -373,7 +423,6 @@ document.querySelectorAll("[data-page-link]").forEach((el) => {
   });
 });
 
-// Detector events
 els.textInput.addEventListener("input", () => {
   updateCounts();
   clearError();
@@ -413,20 +462,16 @@ els.clearBtn.addEventListener("click", () => {
 
 document.querySelectorAll(".preset-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    const key = btn.dataset.preset;
-    if (PRESETS[key]) {
-      els.textInput.value = PRESETS[key];
-      updateCounts();
-      analyzeText();
-    }
+    const text = PRESETS[btn.dataset.preset];
+    if (!text) return;
+    els.textInput.value = text;
+    updateCounts();
+    analyzeText();
   });
 });
 
-// Lightbox events
 document.querySelectorAll(".zoomable").forEach((img) => {
-  img.addEventListener("click", () => {
-    openLightbox(img.src, img.dataset.caption || img.alt);
-  });
+  img.addEventListener("click", () => openLightbox(img.src, img.dataset.caption || img.alt));
 });
 els.lightboxClose.addEventListener("click", closeLightbox);
 els.lightboxCloseBtn.addEventListener("click", closeLightbox);
@@ -434,7 +479,6 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !els.lightbox.hidden) closeLightbox();
 });
 
-// Copy curl
 els.copyCurlBtn.addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(els.curlSnippet.textContent);
@@ -448,85 +492,15 @@ els.copyCurlBtn.addEventListener("click", async () => {
   }
 });
 
-// Theme toggle
 if (els.themeToggle) {
   els.themeToggle.addEventListener("click", () => {
-    const current = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
-    applyTheme(current === "dark" ? "light" : "dark");
+    const cur = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+    applyTheme(cur === "dark" ? "light" : "dark");
   });
 }
 
-function setupCursorGradient() {
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    return;
-  }
-  const root = document.documentElement;
-  root.dataset.cursorFx = "on";
-
-  let targetX = 0.5;
-  let targetY = 0.35;
-  let curX = 0.5;
-  let curY = 0.35;
-  let hasPointer = false;
-
-  window.addEventListener(
-    "pointermove",
-    (e) => {
-      hasPointer = true;
-      const w = window.innerWidth || 1;
-      const h = window.innerHeight || 1;
-      targetX = Math.max(0, Math.min(1, e.clientX / w));
-      targetY = Math.max(0, Math.min(1, e.clientY / h));
-    },
-    { passive: true }
-  );
-
-  // Element-local specular highlight tracking on primary button & gradient swatch
-  document.querySelectorAll(".btn-primary, .swatch-accent").forEach((el) => {
-    el.addEventListener(
-      "pointermove",
-      (e) => {
-        const rect = el.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
-        const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-        const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-        // Invert background-position so the bright core of the radial gradient tracks the cursor
-        el.style.setProperty("--local-x", `${((1 - px) * 100).toFixed(1)}%`);
-        el.style.setProperty("--local-y", `${((1 - py) * 100).toFixed(1)}%`);
-      },
-      { passive: true }
-    );
-    el.addEventListener("pointerleave", () => {
-      el.style.removeProperty("--local-x");
-      el.style.removeProperty("--local-y");
-    });
-  });
-
-  function tick(ts) {
-    // Gentle organic ambient shimmer blended with cursor position
-    const driftX = 0.5 + Math.sin(ts * 0.0006) * (hasPointer ? 0.12 : 0.38);
-    const driftY = 0.5 + Math.cos(ts * 0.0005) * (hasPointer ? 0.1 : 0.32);
-
-    const goalX = hasPointer ? (1 - targetX) * 0.78 + driftX * 0.22 : driftX;
-    const goalY = hasPointer ? (1 - targetY) * 0.78 + driftY * 0.22 : driftY;
-
-    curX += (goalX - curX) * 0.08;
-    curY += (goalY - curY) * 0.08;
-
-    root.style.setProperty("--g-pos-x", `${(curX * 100).toFixed(2)}%`);
-    root.style.setProperty("--g-pos-y", `${(curY * 100).toFixed(2)}%`);
-    root.style.setProperty("--g-bar-x", `${(curX * 100).toFixed(2)}%`);
-
-    requestAnimationFrame(tick);
-  }
-
-  requestAnimationFrame(tick);
-}
-
-// Init
 applyTheme(document.documentElement.dataset.theme || "light");
-const initialPage = window.location.hash === "#analytics" ? "analytics" : "detector";
-switchPage(initialPage, false);
+switchPage(window.location.hash === "#analytics" ? "analytics" : "detector", false);
 updateCounts();
 setupSubnavSpy();
 setupCursorGradient();

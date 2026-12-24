@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --bg: #ffffff;
   --bg-subtle: #fafafa;
   --ink: #111111;
@@ -28,9 +29,13 @@
   --error-border: #c3d6e8;
   --swatch-dark-bg: #111111;
   --swatch-dark-ink: #ffffff;
+  --scroll-track: #f5f5f5;
+  --scroll-thumb: #cfd5dd;
+  --scroll-thumb-hover: #48749e;
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --bg: #0d0d0d;
   --bg-subtle: #151515;
   --ink: #f3f3f3;
@@ -51,10 +56,44 @@
   --error-border: #26435e;
   --swatch-dark-bg: #1c1c1c;
   --swatch-dark-ink: #f3f3f3;
+  --scroll-track: #0d0d0d;
+  --scroll-thumb: #2b313a;
+  --scroll-thumb-hover: #6c9bc8;
 }
 
 *, *::before, *::after {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scroll-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: 999px;
+  border: 2px solid var(--scroll-track);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--scroll-track);
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 html {
@@ -87,7 +126,6 @@ code {
   border: 1px solid var(--code-border);
 }
 
-/* Top Bar */
 .topbar {
   position: sticky;
   top: 0;
@@ -156,7 +194,6 @@ code {
   background: var(--accent-human);
 }
 
-/* Top Bar Right + Theme Toggle */
 .topbar-right {
   display: flex;
   align-items: center;
@@ -189,7 +226,6 @@ code {
   line-height: 1;
 }
 
-/* Tabs */
 .tabs {
   display: flex;
   align-items: stretch;
@@ -233,12 +269,10 @@ code {
   color: var(--accent-ai);
 }
 
-/* Pages */
 .page[hidden] {
   display: none;
 }
 
-/* PAGE 1: Full-viewport Detector */
 .page-detector {
   height: calc(100dvh - var(--topbar-h));
   overflow: hidden;
@@ -489,7 +523,6 @@ code {
   color: var(--accent-ai);
 }
 
-/* Verdict Panel Body */
 .result-panel {
   position: relative;
 }
@@ -681,7 +714,6 @@ code {
   font-size: 10px;
 }
 
-/* PAGE 2: ANALYTICS */
 .analytics-layout {
   display: flex;
   max-width: 1440px;
@@ -780,7 +812,6 @@ code {
   line-height: 1.6;
 }
 
-/* Table */
 .table-wrap {
   border: 1px solid var(--border);
   overflow-x: auto;
@@ -838,7 +869,6 @@ code {
   vertical-align: middle;
 }
 
-/* Swatches */
 .swatch-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -891,7 +921,6 @@ code {
   opacity: 0.78;
 }
 
-/* Domain Bars */
 .domain-panel {
   border: 1px solid var(--border);
 }
@@ -953,7 +982,6 @@ code {
   font-weight: 600;
 }
 
-/* Top-20 Features */
 .features-wrap {
   border: 1px solid var(--border);
 }
@@ -1065,7 +1093,6 @@ code {
   animation: gradient4BarFlow 6s ease-in-out infinite;
 }
 
-/* Visuals */
 .visuals-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1107,7 +1134,6 @@ code {
   border-top: 1px solid var(--border);
 }
 
-/* Spec */
 .spec-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -1190,7 +1216,6 @@ code {
   color: var(--ink-faint);
 }
 
-/* Lightbox */
 .lightbox {
   position: fixed;
   inset: 0;
@@ -1240,7 +1265,6 @@ code {
   background: #ffffff;
 }
 
-/* Responsive */
 @media (max-width: 960px) {
   .page-detector {
     height: auto;
@@ -1368,7 +1392,6 @@ code {
   }
 }
 
-/* Smooth Gradient 4 Shimmer */
 @keyframes gradient4Flow {
   0% {
     background-position: 0% 20%;
@@ -1405,7 +1428,6 @@ code {
   }
 }
 
-/* Cursor-reactive Gradient 4 override (enabled by app.js) */
 :root[data-cursor-fx="on"] .brand-mark,
 :root[data-cursor-fx="on"] .btn-primary,
 :root[data-cursor-fx="on"] .swatch-accent {
