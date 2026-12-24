@@ -416,7 +416,6 @@ async def predict(payload: PredictRequest):
             "char_entropy": round(float(row[idx["char_entropy"]]), 3),
             "comma_ratio": round(float(row[idx["comma_ratio"]]), 4),
             "em_dash_ratio": round(float(row[idx["em_dash_ratio"]]), 4),
-            "double_newline_ratio": round(float(row[idx["double_newline_ratio"]]), 4),
             "bullet_line_ratio": round(float(row[idx["bullet_line_ratio"]]), 4),
         },
     }

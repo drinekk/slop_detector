@@ -6,19 +6,17 @@ import numpy as np
 
 WORD_RE = re.compile(r"\w+", re.UNICODE)
 SENT_SPLIT_RE = re.compile(r"[.!?…]+(?:\s+|$)")
-PARA_SPLIT_RE = re.compile(r"\n\s*\n")
+MULTI_NL_RE = re.compile(r"(?:\r\n|\r|\n)+")
 BULLET_LINE_RE = re.compile(r"^\s*(?:[-*•]\s+|\d+[.)]\s+)")
 CYRILLIC_RE = re.compile(r"[А-Яа-яЁё]")
 LATIN_RE = re.compile(r"[A-Za-z]")
 DOUBLE_STAR_RE = re.compile(r"\*\*")
 
-# Order must match the trained LightGBM booster
+# Order must match the trained LightGBM booster (35 features, no newline/paragraph shortcuts)
 FEATURE_NAMES = [
     "char_len",
     "word_count",
     "sent_count",
-    "line_count",
-    "para_count",
     "avg_word_len",
     "std_word_len",
     "avg_sent_len_words",
@@ -26,7 +24,6 @@ FEATURE_NAMES = [
     "cv_sent_len",
     "max_sent_len_words",
     "min_sent_len_words",
-    "avg_para_len_chars",
     "ttr",
     "hapax_ratio",
     "bigram_unique_ratio",
@@ -43,8 +40,6 @@ FEATURE_NAMES = [
     "en_dash_ratio",
     "quote_ratio",
     "paren_ratio",
-    "newline_ratio",
-    "double_newline_ratio",
     "bullet_line_ratio",
     "markdown_marker_ratio",
     "upper_ratio",
@@ -71,6 +66,9 @@ def _mean_std(values):
 def extract_text_features(text):
     if not text:
         return [0.0] * len(FEATURE_NAMES)
+
+    # Collapse repeated newlines so \n\n vs \n produces identical ratios
+    text = MULTI_NL_RE.sub("\n", text)
 
     char_len = len(text)
     inv_char = 1.0 / char_len
@@ -117,10 +115,6 @@ def extract_text_features(text):
     line_count = len(lines) if lines else 1
     bullet_line_ratio = sum(1 for ln in lines if BULLET_LINE_RE.match(ln)) / line_count
 
-    paras = [p for p in PARA_SPLIT_RE.split(text) if p.strip()]
-    para_count = len(paras) if paras else 1
-    avg_para_len_chars = sum(len(p) for p in paras) / para_count if paras else float(char_len)
-
     comma_ratio = text.count(",") * inv_char
     period_ratio = text.count(".") * inv_char
     excl_ratio = text.count("!") * inv_char
@@ -132,8 +126,6 @@ def extract_text_features(text):
     en_dash_ratio = text.count("–") * inv_char
     quote_ratio = (text.count('"') + text.count("'") + text.count("«") + text.count("»")) * inv_char
     paren_ratio = (text.count("(") + text.count(")")) * inv_char
-    newline_ratio = text.count("\n") * inv_char
-    double_newline_ratio = text.count("\n\n") * inv_char
     markdown_marker_ratio = (len(DOUBLE_STAR_RE.findall(text)) + text.count("#") + text.count("`")) * inv_char
 
     char_counts = Counter(text)
@@ -156,8 +148,6 @@ def extract_text_features(text):
         float(char_len),
         float(word_count),
         float(sent_count),
-        float(line_count),
-        float(para_count),
         avg_word_len,
         std_word_len,
         avg_sent_len,
@@ -165,7 +155,6 @@ def extract_text_features(text):
         cv_sent_len,
         max_sent_len,
         min_sent_len,
-        avg_para_len_chars,
         ttr,
         hapax_ratio,
         bigram_unique_ratio,
@@ -182,8 +171,6 @@ def extract_text_features(text):
         en_dash_ratio,
         quote_ratio,
         paren_ratio,
-        newline_ratio,
-        double_newline_ratio,
         bullet_line_ratio,
         markdown_marker_ratio,
         upper_count * inv_char,
