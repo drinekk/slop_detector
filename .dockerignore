@@ -1,8 +1,0 @@
-.git
-.gitignore
-Data
-notebooks
-__pycache__
-*.pyc
-.ipynb_checkpoints
-README.md

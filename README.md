@@ -34,10 +34,7 @@ text_detect/
 │   ├── index.html           # 2 вкладки: Детектор (переключатель режимов) + Аналитика
 │   ├── styles.css           # светлая/тёмная темы, градиент, кастомный скроллбар
 │   └── app.js
-├── Dockerfile               # деплой на Hugging Face Docker Space (порт 7860, 16 ГБ RAM)
-├── .dockerignore
 ├── requirements.txt         # лёгкие зависимости (Render Free)
-├── requirements-hf.txt      # доп. зависимости для Binoculars (HF Spaces)
 ├── .gitignore
 └── README.md
 ```
@@ -65,12 +62,13 @@ python -m uvicorn src.app:app --host 127.0.0.1 --port 8000
 
 ## Постоянный GPU-сервер Binoculars на ПК с 4 ГБ VRAM (GTX 1050 Ti)
 
-`src/bino_server.py` запускает **`Qwen/Qwen2.5-1.5B` + `1.5B-Instruct`** в **4-bit NF4** (`bitsandbytes`, ~2.3–2.6 ГБ VRAM, без загрузки LightGBM/TF-IDF):
+`src/bino_server.py` запускает **`Qwen/Qwen2.5-1.5B` + `1.5B-Instruct`** в **4-bit NF4** (`bitsandbytes`, ~2.31 ГБ VRAM, без загрузки LightGBM/TF-IDF):
 
 ```powershell
 # Python 3.11 / 3.12; CUDA 12.4 подходит для Pascal (GTX 1050 Ti, sm_61)
 pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
 pip install fastapi uvicorn transformers accelerate bitsandbytes
+$env:USE_HUB_KERNELS = "0"
 python -m uvicorn src.bino_server:app --host 127.0.0.1 --port 8001
 ```
 
