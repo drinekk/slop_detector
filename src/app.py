@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 import json
 import os
 import sys
@@ -34,13 +35,26 @@ MAX_BODY_BYTES = 256 * 1024
 ENABLE_BINOCULARS = os.getenv("ENABLE_BINOCULARS", "0") == "1"
 BINO_REMOTE_URL = os.getenv("BINO_REMOTE_URL", "").strip().rstrip("/")
 BINO_REMOTE_TIMEOUT = float(os.getenv("BINO_REMOTE_TIMEOUT", "60"))
+BINO_ADMIN_TOKEN = os.getenv("BINO_ADMIN_TOKEN", "").strip()
 BINO_OBSERVER = os.getenv("BINO_OBSERVER", "Qwen/Qwen2.5-3B")
 BINO_PERFORMER = os.getenv("BINO_PERFORMER", "Qwen/Qwen2.5-3B-Instruct")
 BINO_MAX_LENGTH = int(os.getenv("BINO_MAX_LENGTH", "256"))
 BINO_THRESHOLD = float(os.getenv("BINO_THRESHOLD", "0.972"))
 BINO_LOAD_IN_4BIT = os.getenv("BINO_LOAD_IN_4BIT", "0") == "1"
-BINOCULARS_ENABLED = bool(BINO_REMOTE_URL) or ENABLE_BINOCULARS
-BINOCULARS_SOURCE = "remote" if BINO_REMOTE_URL else ("local" if ENABLE_BINOCULARS else "off")
+
+runtime_bino_url = BINO_REMOTE_URL
+
+
+def get_bino_source() -> str:
+    if runtime_bino_url:
+        return "remote"
+    if ENABLE_BINOCULARS:
+        return "local"
+    return "off"
+
+
+def is_bino_enabled() -> bool:
+    return bool(runtime_bino_url) or ENABLE_BINOCULARS
 
 bino_detector = None
 if ENABLE_BINOCULARS and not BINO_REMOTE_URL:
@@ -233,8 +247,8 @@ def sigmoid(x):
     return 1.0 / (1.0 + float(np.exp(-x)))
 
 
-def call_remote_binoculars(text: str) -> dict:
-    target = BINO_REMOTE_URL if BINO_REMOTE_URL.endswith("/score") else f"{BINO_REMOTE_URL}/score"
+def call_remote_binoculars(text: str, remote_url: str) -> dict:
+    target = remote_url if remote_url.endswith("/score") else f"{remote_url}/score"
     body = json.dumps({"text": text}).encode("utf-8")
     req = urllib.request.Request(
         target,
@@ -401,6 +415,34 @@ class PredictRequest(BaseModel):
     mode: str = "fast"
 
 
+class BinoUrlUpdate(BaseModel):
+    url: str
+
+
+@app.post("/api/bino-url")
+async def update_bino_url(payload: BinoUrlUpdate, request: Request):
+    global runtime_bino_url
+    if not BINO_ADMIN_TOKEN:
+        raise HTTPException(status_code=403, detail="BINO_ADMIN_TOKEN не задан на сервере")
+    token = request.headers.get("x-admin-token", "")
+    if not hmac.compare_digest(token, BINO_ADMIN_TOKEN):
+        raise HTTPException(status_code=403, detail="Неверный X-Admin-Token")
+
+    url = payload.url.strip().rstrip("/")
+    if url and not url.startswith(("https://", "http://127.0.0.1", "http://localhost")):
+        raise HTTPException(
+            status_code=400,
+            detail="URL должен начинаться с https:// (или http://127.0.0.1 / http://localhost)",
+        )
+    runtime_bino_url = url
+    return {
+        "status": "ok",
+        "bino_remote_url": runtime_bino_url,
+        "binoculars_enabled": is_bino_enabled(),
+        "binoculars_source": get_bino_source(),
+    }
+
+
 @app.get("/")
 async def index():
     return FileResponse(WEB_DIR / "index.html")
@@ -415,8 +457,8 @@ async def get_metrics():
         "metrics": state["metrics"],
         "top_features": state["top_features"],
         "max_text_chars": MAX_TEXT_CHARS,
-        "binoculars_enabled": BINOCULARS_ENABLED,
-        "binoculars_source": BINOCULARS_SOURCE,
+        "binoculars_enabled": is_bino_enabled(),
+        "binoculars_source": get_bino_source(),
         "binoculars_model": BINO_OBSERVER,
         "artifacts_dir": str(state["artifacts_dir"].relative_to(ROOT_DIR)).replace("\\", "/"),
     }
@@ -467,8 +509,8 @@ async def predict(payload: PredictRequest):
     }
 
     if mode == "binoculars":
-        if BINO_REMOTE_URL:
-            bino_res = await asyncio.to_thread(call_remote_binoculars, text)
+        if runtime_bino_url:
+            bino_res = await asyncio.to_thread(call_remote_binoculars, text, runtime_bino_url)
         elif ENABLE_BINOCULARS and bino_detector is not None:
             bino_res = await asyncio.to_thread(bino_detector.score, text)
         else:
