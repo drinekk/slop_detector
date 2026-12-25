@@ -243,6 +243,7 @@ def call_remote_binoculars(text: str) -> dict:
             "Content-Type": "application/json",
             "Accept": "application/json",
             "User-Agent": "slop-detect/1.0",
+            "ngrok-skip-browser-warning": "1",
         },
         method="POST",
     )
