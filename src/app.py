@@ -267,27 +267,27 @@ def call_remote_binoculars(text: str, remote_url: str) -> dict:
     except urllib.error.HTTPError as exc:
         raise HTTPException(
             status_code=502,
-            detail=f"Удалённый GPU-бэкенд Binoculars вернул ошибку HTTP {exc.code}.",
+            detail="Удалённый GPU-бэкенд временно не доступен",
         ) from exc
     except TimeoutError as exc:
         raise HTTPException(
             status_code=504,
-            detail="Превышено время ожидания ответа от удалённого GPU-бэкенда Binoculars.",
+            detail="Удалённый GPU-бэкенд временно не доступен",
         ) from exc
     except urllib.error.URLError as exc:
         if isinstance(exc.reason, TimeoutError):
             raise HTTPException(
                 status_code=504,
-                detail="Превышено время ожидания ответа от удалённого GPU-бэкенда Binoculars.",
+                detail="Удалённый GPU-бэкенд временно не доступен",
             ) from exc
         raise HTTPException(
             status_code=502,
-            detail="Не удалось подключиться к удалённому GPU-бэкенду Binoculars (проверьте, запущен ли Colab/Kaggle туннель).",
+            detail="Удалённый GPU-бэкенд временно не доступен",
         ) from exc
     except json.JSONDecodeError as exc:
         raise HTTPException(
             status_code=502,
-            detail="Удалённый GPU-бэкенд Binoculars вернул некорректный JSON.",
+            detail="Удалённый GPU-бэкенд временно не доступен",
         ) from exc
 
     if not isinstance(data, dict) or "ai_probability" not in data or "label" not in data:
