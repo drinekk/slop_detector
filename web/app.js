@@ -188,7 +188,7 @@ async function analyzeText() {
 
   els.analyzeBtn.disabled = true;
   const label = els.analyzeBtn.textContent;
-  els.analyzeBtn.textContent = currentMode === "binoculars" ? "АНАЛИЗ BINOCULARS…" : "АНАЛИЗ…";
+  els.analyzeBtn.textContent = currentMode === "binoculars" ? "АНАЛИЗ QWEN 3B…" : "АНАЛИЗ…";
 
   try {
     const resp = await fetch("/api/predict", {
@@ -260,7 +260,7 @@ function renderMetrics(payload) {
   if (els.modeBinoBtn) {
     els.modeBinoBtn.disabled = !binocularsEnabled;
     els.modeBinoBtn.title = binocularsEnabled
-      ? `Zero-shot Binoculars (${binoModel || "Qwen2.5-3B"}${binoSource === "remote" ? " · GPU" : ""})`
+      ? `QLoRA Qwen2.5-3B (${binoSource === "remote" ? "GPU" : "локально"})`
       : "Подключите GPU-бэкенд (BINO_REMOTE_URL) или ENABLE_BINOCULARS=1";
   }
   if (!binocularsEnabled && currentMode === "binoculars") {
