@@ -1,14 +1,3 @@
-const PRESETS = {
-  ru_ai:
-    "В современном мире искусственный интеллект играет всё более значимую роль в развитии технологий и бизнеса. Во-первых, он позволяет автоматизировать рутинные операции и существенно сократить издержки; во-вторых, открывает принципиально новые возможности для анализа больших объёмов данных. Таким образом, продуманная интеграция ИИ-инструментов становится ключевым фактором устойчивого роста и конкурентоспособности компаний.",
-  ru_human:
-    "Короче, попробовал вчера этот новый сервис — сначала вообще не понял, куда тыкать, кнопка экспорта спрятана где-то в самом подвале меню. Но когда разобрался, оказалось вполне удобно, хотя на больших файлах иногда подтормаживает. В целом сойдёт, если не ждать чудес.",
-  en_ai:
-    "Artificial intelligence is transforming modern industries in unprecedented ways. Moreover, organizations that thoughtfully adopt automated workflows can significantly enhance productivity while maintaining high standards of quality and consistency. Ultimately, balancing technological innovation with human oversight remains essential for long-term success.",
-  en_human:
-    "Honestly I spent half the afternoon debugging a dumb typo in my config file. Felt pretty ridiculous when I finally spotted it. One missing comma broke the whole thing, so I grabbed a coffee, pushed the fix, and called it a day.",
-};
-
 const MODEL_LABELS = {
   qlora_qwen3b: "QLoRA Qwen2.5-3B (4-bit)",
   lgbm_lr: "LightGBM + LR",
@@ -155,7 +144,7 @@ function fmtGain(g) {
   return g.toFixed(0);
 }
 
-function switchPage(page, updateHash = true) {
+function switchPage(page, updateHash = true, targetId = null) {
   const isDetector = page !== "analytics";
   els.pageDetector.hidden = !isDetector;
   els.pageAnalytics.hidden = isDetector;
@@ -165,7 +154,14 @@ function switchPage(page, updateHash = true) {
   els.tabAnalytics.setAttribute("aria-selected", String(!isDetector));
 
   if (updateHash) {
-    history.replaceState(null, "", isDetector ? "#detector" : "#analytics");
+    history.replaceState(null, "", isDetector ? "#detector" : targetId ? `#${targetId}` : "#analytics");
+  }
+  if (!isDetector && targetId) {
+    const target = document.getElementById(targetId);
+    if (target) {
+      requestAnimationFrame(() => target.scrollIntoView({ behavior: "smooth", block: "start" }));
+      return;
+    }
   }
   window.scrollTo({ top: 0, behavior: "instant" });
 }
@@ -492,7 +488,7 @@ document.querySelectorAll("[data-page]").forEach((btn) => {
 document.querySelectorAll("[data-page-link]").forEach((el) => {
   el.addEventListener("click", (e) => {
     e.preventDefault();
-    switchPage(el.dataset.pageLink);
+    switchPage(el.dataset.pageLink, true, el.dataset.scrollTo || null);
   });
 });
 
@@ -541,16 +537,6 @@ document.querySelectorAll("[data-domain-model]").forEach((btn) => {
   btn.addEventListener("click", () => renderDomainBars(btn.dataset.domainModel));
 });
 
-document.querySelectorAll(".preset-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const text = PRESETS[btn.dataset.preset];
-    if (!text) return;
-    els.textInput.value = text;
-    updateCounts();
-    analyzeText();
-  });
-});
-
 document.querySelectorAll(".zoomable").forEach((img) => {
   img.addEventListener("click", () => openLightbox(img.src, img.dataset.caption || img.alt));
 });
@@ -581,7 +567,14 @@ if (els.themeToggle) {
 }
 
 applyTheme(document.documentElement.dataset.theme || "light");
-switchPage(window.location.hash === "#analytics" ? "analytics" : "detector", false);
+const initHash = window.location.hash.replace(/^#/, "");
+if (initHash === "analytics") {
+  switchPage("analytics", false);
+} else if (initHash === "sec-features") {
+  switchPage("analytics", false, "sec-features");
+} else {
+  switchPage("detector", false);
+}
 updateCounts();
 setupSubnavSpy();
 setupCursorGradient();
