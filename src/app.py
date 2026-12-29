@@ -28,7 +28,7 @@ if str(SRC_DIR) not in sys.path:
 
 from features import FEATURE_NAMES, extract_features_array
 
-ALLOWED_PLOTS = {"roc_curves.png", "feature_importance.png"}
+ALLOWED_PLOTS = {"roc_curves.png", "feature_importance.png", "qlora_roc.png", "binoculars_results.png"}
 MAX_TEXT_CHARS = 30_000
 MAX_BODY_BYTES = 256 * 1024
 

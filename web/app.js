@@ -10,6 +10,7 @@ const PRESETS = {
 };
 
 const MODEL_LABELS = {
+  qlora_qwen3b: "QLoRA Qwen2.5-3B (4-bit)",
   lgbm_lr: "LightGBM + LR",
   lgbm_both: "LightGBM + LR + SGD",
   lgbm_sgd: "LightGBM + SGD",
@@ -72,6 +73,66 @@ const els = {
 let maxTextChars = 30000;
 let currentMode = "fast";
 let binocularsEnabled = false;
+let cachedTestMap = {};
+let activeDomainModel = "qlora_qwen3b";
+
+function fmtFitTime(sec) {
+  if (sec == null) return "—";
+  if (sec >= 3600) return `${(sec / 3600).toFixed(1)} ч`;
+  return `${sec.toFixed(1)} s`;
+}
+
+function renderDomainBars(modelKey) {
+  const info = cachedTestMap[modelKey];
+  if (!info || !info.per_domain) return;
+  activeDomainModel = modelKey;
+
+  document.querySelectorAll("[data-domain-model]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.domainModel === modelKey);
+  });
+
+  if (info.roc_auc_ru != null) els.langRuAuc.textContent = info.roc_auc_ru.toFixed(4);
+  if (info.roc_auc_eng != null) els.langEngAuc.textContent = info.roc_auc_eng.toFixed(4);
+
+  if (modelKey === "qlora_qwen3b" && cachedTestMap.lgbm_lr) {
+    const diff = info.roc_auc - cachedTestMap.lgbm_lr.roc_auc;
+    els.synergyGain.textContent = `${diff >= 0 ? "+" : ""}${diff.toFixed(4)}`;
+    const meta = els.synergyGain.nextElementSibling;
+    if (meta) meta.textContent = "QLORA VS LGBM_LR";
+  } else if (cachedTestMap.lr) {
+    const diff = info.roc_auc - cachedTestMap.lr.roc_auc;
+    els.synergyGain.textContent = `${diff >= 0 ? "+" : ""}${diff.toFixed(4)}`;
+    const meta = els.synergyGain.nextElementSibling;
+    if (meta) meta.textContent = "LGBM_LR VS LR ONLY";
+  }
+
+  const ruMeta = els.langRuAuc.nextElementSibling;
+  const engMeta = els.langEngAuc.nextElementSibling;
+  if (ruMeta) ruMeta.textContent = modelKey === "qlora_qwen3b" ? "5 775 TEST SAMPLES" : "52 521 TEST SAMPLES";
+  if (engMeta) engMeta.textContent = modelKey === "qlora_qwen3b" ? "4 225 TEST SAMPLES" : "38 429 TEST SAMPLES";
+
+  const domainList = Object.entries(info.per_domain)
+    .map(([name, d]) => ({ name, n: d.n, auc: d.roc_auc }))
+    .sort((a, b) => b.auc - a.auc);
+
+  els.domainBars.innerHTML = domainList
+    .map((d, i) => {
+      const width = Math.max(4, Math.min(100, ((d.auc - 0.96) / 0.04) * 100));
+      return `
+        <div class="domain-row ${i === 0 ? "is-top" : ""}">
+          <div>
+            <span class="domain-name mono">${d.name}</span>
+            <span class="domain-count mono">${fmtInt(d.n)} samples</span>
+          </div>
+          <div class="domain-track">
+            <div class="domain-fill" style="width: ${width.toFixed(1)}%;"></div>
+          </div>
+          <div class="domain-auc mono">${d.auc.toFixed(4)}</div>
+        </div>
+      `;
+    })
+    .join("");
+}
 
 function setMode(mode) {
   if (mode === "binoculars" && !binocularsEnabled) return;
@@ -270,6 +331,7 @@ function renderMetrics(payload) {
   const winner = metrics.best_model || config.best_model || "lgbm_lr";
   const testMap = metrics.test || {};
   const validMap = metrics.valid || {};
+  cachedTestMap = testMap;
 
   els.statusPill.classList.add("ready");
   els.statusText.textContent = `ONLINE · ${winner.toUpperCase()}`;
@@ -279,13 +341,6 @@ function renderMetrics(payload) {
     els.kpiOverall.textContent = testMap[winner].roc_auc.toFixed(4);
     els.kpiRu.textContent = testMap[winner].roc_auc_ru.toFixed(4);
     els.kpiEng.textContent = testMap[winner].roc_auc_eng.toFixed(4);
-    els.langRuAuc.textContent = testMap[winner].roc_auc_ru.toFixed(4);
-    els.langEngAuc.textContent = testMap[winner].roc_auc_eng.toFixed(4);
-
-    if (testMap.lr) {
-      const diff = testMap[winner].roc_auc - testMap.lr.roc_auc;
-      els.synergyGain.textContent = `${diff >= 0 ? "+" : ""}${diff.toFixed(4)}`;
-    }
   }
 
   if (metrics.total_runtime_s) {
@@ -295,18 +350,23 @@ function renderMetrics(payload) {
   const rows = Object.keys(testMap)
     .map((name) => ({ name, valid: validMap[name], test: testMap[name] }))
     .sort((a, b) => (b.test?.roc_auc || 0) - (a.test?.roc_auc || 0));
+  const topModelName = rows[0]?.name;
 
   els.modelsTableBody.innerHTML = rows
     .map((r) => {
-      const isWinner = r.name === winner;
-      const fitTime = r.valid?.fit_time_s != null ? `${r.valid.fit_time_s.toFixed(1)} s` : "—";
+      const isTop = r.name === topModelName;
+      const isFast = r.name === winner;
+      const fitTime = fmtFitTime(r.valid?.fit_time_s);
       const label = MODEL_LABELS[r.name] || r.name;
+      let tag = "";
+      if (isTop && r.name === "qlora_qwen3b") tag = '<span class="model-tag mono">BEST · DEEP</span>';
+      else if (isFast) tag = '<span class="model-tag mono">FAST</span>';
       return `
-        <tr class="${isWinner ? "winner-row" : ""}">
+        <tr class="${isTop ? "winner-row" : ""}">
           <td>
             <span class="mono">${r.name}</span>
             <span class="muted"> · ${label}</span>
-            ${isWinner ? '<span class="model-tag mono">BEST</span>' : ""}
+            ${tag}
           </td>
           <td class="mono num">${r.valid ? r.valid.roc_auc.toFixed(4) : "—"}</td>
           <td class="mono num">${r.test ? r.test.roc_auc.toFixed(4) : "—"}</td>
@@ -319,29 +379,7 @@ function renderMetrics(payload) {
     })
     .join("");
 
-  const domains = testMap[winner]?.per_domain || {};
-  const domainList = Object.entries(domains)
-    .map(([name, info]) => ({ name, n: info.n, auc: info.roc_auc }))
-    .sort((a, b) => b.auc - a.auc);
-
-  els.domainBars.innerHTML = domainList
-    .map((d, i) => {
-      const width = Math.max(4, Math.min(100, ((d.auc - 0.96) / 0.04) * 100));
-      return `
-        <div class="domain-row ${i === 0 ? "is-top" : ""}">
-          <div>
-            <span class="domain-name mono">${d.name}</span>
-            <span class="domain-count mono">${fmtInt(d.n)} samples</span>
-          </div>
-          <div class="domain-track">
-            <div class="domain-fill" style="width: ${width.toFixed(1)}%;"></div>
-          </div>
-          <div class="domain-auc mono">${d.auc.toFixed(4)}</div>
-        </div>
-      `;
-    })
-    .join("");
-
+  renderDomainBars(testMap.qlora_qwen3b ? "qlora_qwen3b" : winner);
   renderTopFeatures(topFeatures);
 }
 
@@ -495,8 +533,12 @@ els.clearBtn.addEventListener("click", () => {
   els.textInput.focus();
 });
 
-document.querySelectorAll(".mode-btn").forEach((btn) => {
+document.querySelectorAll(".mode-btn[data-mode]").forEach((btn) => {
   btn.addEventListener("click", () => setMode(btn.dataset.mode));
+});
+
+document.querySelectorAll("[data-domain-model]").forEach((btn) => {
+  btn.addEventListener("click", () => renderDomainBars(btn.dataset.domainModel));
 });
 
 document.querySelectorAll(".preset-btn").forEach((btn) => {

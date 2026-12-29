@@ -232,7 +232,8 @@
           <h2 class="section-title">Сравнение на valid и test</h2>
           <p class="section-lead">
             Полная матрица экспериментов на <code>LLMTrace_classification</code> (589 086 текстов):
-            линейные модели на двуязычном TF-IDF (230 000 признаков), чистая стилометрия и стекинг с LightGBM.
+            линейные модели на двуязычном TF-IDF (230 000 признаков), чистая стилометрия, стекинг с LightGBM
+            и дообученный <strong>QLoRA Qwen2.5-3B</strong> (4-bit NF4).
           </p>
 
           <div class="table-wrap">
@@ -259,8 +260,9 @@
           <div class="eyebrow mono">02 / ОБОБЩАЮЩАЯ СПОСОБНОСТЬ</div>
           <h2 class="section-title">Домены и языковые срезы</h2>
           <p class="section-lead">
-            Качество победившей модели (<code>lgbm_lr</code>) на тестовом сплите по каждому из 9 доменов
-            и двум языкам. Во всех категориях ROC-AUC превышает <code>0.973</code>.
+            Качество моделей по каждому из 9 доменов и двум языкам на тестовой выборке.
+            Переключайте модель справа, чтобы сравнить <code>lgbm_lr</code> (быстрый режим) и
+            <code>qlora_qwen3b</code> (глубокий режим, <code>AUC 0.9943</code>).
           </p>
 
           <div class="swatch-row">
@@ -284,6 +286,10 @@
           <div class="domain-panel">
             <div class="domain-panel-header mono">
               <span>ДОМЕН (TEST SPLIT)</span>
+              <div class="mode-switch" role="group" aria-label="Выбор модели для доменов">
+                <button type="button" class="mode-btn mono active" data-domain-model="qlora_qwen3b">QLORA QWEN 3B</button>
+                <button type="button" class="mode-btn mono" data-domain-model="lgbm_lr">LGBM_LR</button>
+              </div>
               <span>ROC-AUC</span>
             </div>
             <div id="domainBars" class="domain-bars">
@@ -349,6 +355,35 @@
                 <code>cv_sent_len</code>, энтропия) калибрует решение нелинейно.
               </figcaption>
             </figure>
+
+            <figure class="figure-card">
+              <div class="figure-meta mono">FIG. 03 · QLORA_ROC.PNG</div>
+              <img
+                src="/artifacts/qlora_roc.png"
+                alt="QLoRA Qwen2.5-3B ROC Curves"
+                class="zoomable"
+                data-caption="FIG. 03 — ROC-кривые QLoRA Qwen2.5-3B на test (10 000 примеров)"
+              >
+              <figcaption>
+                Дообученный <strong>QLoRA Qwen2.5-3B</strong> (4-bit NF4): Overall <code>AUC = 0.9943</code>,
+                RU <code>0.9971</code>, ENG <code>0.9884</code>, <code>F1@0.5 = 0.9760</code>.
+              </figcaption>
+            </figure>
+
+            <figure class="figure-card">
+              <div class="figure-meta mono">FIG. 04 · BINOCULARS_RESULTS.PNG</div>
+              <img
+                src="/artifacts/binoculars_results.png"
+                alt="Binoculars Zero-Shot benchmark results"
+                class="zoomable"
+                data-caption="FIG. 04 — Zero-shot бенчмарк Binoculars (RU LLMTrace vs Claude55)"
+              >
+              <figcaption>
+                Сравнительный эксперимент zero-shot <code>Binoculars</code> (до дообучения QLoRA):
+                на <code>LLMTrace</code> дал <code>0.7526</code> AUC (RU <code>0.8345</code>), на сложном русском
+                <code>Claude55</code> без Markdown — <code>0.6517</code>.
+              </figcaption>
+            </figure>
           </div>
         </section>
 
@@ -390,6 +425,15 @@
                 Мета-модель: <code>LightGBM</code> на 35 стилометрических признаках + OOF <code>lr_logit</code>.
               </div>
             </div>
+
+            <div class="spec-card">
+              <div class="spec-key mono">ГЛУБОКИЙ РЕЖИМ (QLORA QWEN 3B)</div>
+              <div class="spec-val">
+                <strong>Qwen/Qwen2.5-3B</strong> + LoRA (<code>r=16, α=32</code>, 4-bit NF4, <code>MAX_LENGTH=384</code>),
+                обучено на 50 000 примерах (1 эпоха, Kaggle T4).<br>
+                <code>Test AUC 0.9943</code> (RU <code>0.9971</code>, F1 <code>0.9760</code>), ~2.2 ГБ VRAM + анти-гомоглиф санитайзер.
+              </div>
+            </div>
           </div>
 
           <div class="api-box">
@@ -403,7 +447,7 @@
           </div>
 
           <footer class="site-footer mono">
-            <span>SLOP.DETECT · CLASSIC ML PIPELINE</span>
+            <span>SLOP.DETECT · CLASSIC ML + QLORA PIPELINE</span>
             <span id="footerRuntime">RUNTIME: —</span>
           </footer>
         </section>
