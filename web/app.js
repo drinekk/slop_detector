@@ -64,6 +64,24 @@ let currentMode = "fast";
 let binocularsEnabled = false;
 let cachedTestMap = {};
 let activeDomainModel = "qlora_qwen3b";
+let fastModelKey = "lgbm_lr";
+let fastThreshold = 0.5;
+
+function updateDetectorKpis() {
+  const isDeep = currentMode === "binoculars" && Boolean(cachedTestMap.qlora_qwen3b);
+  const key = isDeep ? "qlora_qwen3b" : fastModelKey;
+  const info = cachedTestMap[key];
+  if (info) {
+    els.kpiOverall.textContent = info.roc_auc.toFixed(4);
+    els.kpiRu.textContent = info.roc_auc_ru.toFixed(4);
+    els.kpiEng.textContent = info.roc_auc_eng.toFixed(4);
+  }
+  if (els.footerModelHint) {
+    els.footerModelHint.textContent = isDeep
+      ? "МОДЕЛЬ: QLORA QWEN2.5-3B · THRESHOLD 0.5"
+      : `МОДЕЛЬ: ${fastModelKey.toUpperCase()} · THRESHOLD ${fastThreshold}`;
+  }
+}
 
 function fmtFitTime(sec) {
   if (sec == null) return "—";
@@ -128,6 +146,7 @@ function setMode(mode) {
   currentMode = mode === "binoculars" ? "binoculars" : "fast";
   if (els.modeFastBtn) els.modeFastBtn.classList.toggle("active", currentMode === "fast");
   if (els.modeBinoBtn) els.modeBinoBtn.classList.toggle("active", currentMode === "binoculars");
+  updateDetectorKpis();
 }
 
 function fmtPct(p) {
@@ -328,16 +347,12 @@ function renderMetrics(payload) {
   const testMap = metrics.test || {};
   const validMap = metrics.valid || {};
   cachedTestMap = testMap;
+  fastModelKey = winner;
+  fastThreshold = config.threshold ?? 0.5;
 
   els.statusPill.classList.add("ready");
   els.statusText.textContent = `ONLINE · ${winner.toUpperCase()}`;
-  els.footerModelHint.textContent = `МОДЕЛЬ: ${winner.toUpperCase()} · THRESHOLD ${config.threshold ?? 0.5}`;
-
-  if (testMap[winner]) {
-    els.kpiOverall.textContent = testMap[winner].roc_auc.toFixed(4);
-    els.kpiRu.textContent = testMap[winner].roc_auc_ru.toFixed(4);
-    els.kpiEng.textContent = testMap[winner].roc_auc_eng.toFixed(4);
-  }
+  updateDetectorKpis();
 
   if (metrics.total_runtime_s) {
     els.footerRuntime.textContent = `KAGGLE TRAIN TIME: ${(metrics.total_runtime_s / 60).toFixed(1)} MIN`;
