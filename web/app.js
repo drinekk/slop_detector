@@ -435,7 +435,13 @@ function closeLightbox() {
 }
 
 function setupCursorGradient() {
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (
+    window.matchMedia &&
+    (window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      window.matchMedia("(pointer: coarse)").matches)
+  ) {
+    return;
+  }
 
   const root = document.documentElement;
   root.dataset.cursorFx = "on";
